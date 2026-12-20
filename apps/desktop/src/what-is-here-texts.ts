@@ -4,30 +4,19 @@
 import type { Lang } from "./i18n";
 
 export interface WhatIsHereTexts {
-  title: string;
   hint: string;
   placedBy: (mod: string) => string;
   placedByPlugin: (plugin: string) => string;
   firstPlacedBy: (plugin: string) => string;
   showMod: string;
-  gameChanged: string;
-  gameChangedHint: string;
   model: string;
   noModel: string;
   versionsTitle: string;
   versionsReading: string;
   versionsNone: string;
-  versionsOne: string;
-  texturesOf: (count: number) => string;
-  thisOneWins: string;
-  take: string;
-  takeHint: string;
-  reset: string;
-  alternatives: (count: number) => string;
-  duels: string;
-  duelWins: (side: string) => string;
-  duelOpen: string;
-  compare: string;
+  /** Who decided which version the game shows, and the way to where it is decided. */
+  decision: Record<"user" | "load-order" | "open" | "only" | "unknown", string>;
+  decideInAssets: string;
   placeFile: string;
   elsewhere: string;
   elsewhereNone: string;
@@ -47,31 +36,24 @@ export interface WhatIsHereTexts {
 }
 
 const en: WhatIsHereTexts = {
-  title: "What is going on here?",
-  hint: "Which mod places it, which version of its mesh and textures the game shows, and what else you could pick.",
+  hint: "Which mod places it, and which version of its mesh and textures the game shows now, decided by whom.",
   placedBy: (mod) => `Placed by ${mod}`,
   placedByPlugin: (plugin) => `Placed by the plugin ${plugin}`,
   firstPlacedBy: (plugin) => `First placed by ${plugin}`,
   showMod: "Show the mod",
-  gameChanged: "A mod changed it from the game's version.",
-  gameChangedHint: "Bring the game's version back with the button on this card.",
   model: "Model",
   noModel: "This object has no model to draw.",
   versionsTitle: "Versions of its mesh and textures",
   versionsReading: "Looking for the versions...",
   versionsNone: "Mod Mallet cannot tell where this model comes from.",
-  versionsOne: "Only one version exists, so there is nothing to pick.",
-  texturesOf: (count) => (count === 1 ? "1 texture" : `${count} textures`),
-  thisOneWins: "The game shows this one",
-  take: "Show this version",
-  takeHint:
-    "Asks the mod manager to take this version's files for the game. Everything that uses the model changes, not only this object.",
-  reset: "Take my choice back",
-  alternatives: (count) => (count === 1 ? "1 other version" : `${count} other versions`),
-  duels: "Mods competing for this mesh",
-  duelWins: (side) => `${side} wins`,
-  duelOpen: "Not decided",
-  compare: "Compare the two",
+  decision: {
+    user: "The game uses this one: you decided",
+    "load-order": "The game uses this one: the load order decided",
+    open: "The game uses this one for now: still open",
+    only: "The game uses this one: it is the only one",
+    unknown: "Mod Mallet cannot tell which one the game uses",
+  },
+  decideInAssets: "Decide in Asset collisions",
   placeFile: "Place file",
   elsewhere: "Also placed in",
   elsewhereNone: "No other place uses this model.",
@@ -92,31 +74,24 @@ const en: WhatIsHereTexts = {
 };
 
 const de: WhatIsHereTexts = {
-  title: "Was ist hier los?",
-  hint: "Welche Mod es setzt, welche Version von Mesh und Texturen das Spiel zeigt und was du sonst wählen könntest.",
+  hint: "Welche Mod es setzt und welche Version von Mesh und Texturen das Spiel jetzt zeigt, von wem entschieden.",
   placedBy: (mod) => `Gesetzt von ${mod}`,
   placedByPlugin: (plugin) => `Gesetzt vom Plugin ${plugin}`,
   firstPlacedBy: (plugin) => `Zuerst gesetzt von ${plugin}`,
   showMod: "Mod zeigen",
-  gameChanged: "Eine Mod hat es gegenüber der Version des Spiels verändert.",
-  gameChangedHint: "Die Version des Spiels holst du mit dem Knopf auf dieser Karte zurück.",
   model: "Modell",
   noModel: "Dieses Objekt hat kein Modell zum Zeichnen.",
   versionsTitle: "Versionen von Mesh und Texturen",
   versionsReading: "Suche die Versionen...",
   versionsNone: "Mod Mallet kann nicht sagen, woher dieses Modell kommt.",
-  versionsOne: "Es gibt nur eine Version, also gibt es nichts zu wählen.",
-  texturesOf: (count) => (count === 1 ? "1 Textur" : `${count} Texturen`),
-  thisOneWins: "Das Spiel zeigt diese",
-  take: "Diese Version zeigen",
-  takeHint:
-    "Bittet die Modverwaltung, die Dateien dieser Version für das Spiel zu nehmen. Alles, was das Modell nutzt, ändert sich, nicht nur dieses Objekt.",
-  reset: "Meine Wahl zurücknehmen",
-  alternatives: (count) => (count === 1 ? "1 andere Version" : `${count} andere Versionen`),
-  duels: "Mods, die um dieses Mesh streiten",
-  duelWins: (side) => `${side} gewinnt`,
-  duelOpen: "Nicht entschieden",
-  compare: "Beide vergleichen",
+  decision: {
+    user: "Das Spiel nutzt diese: du hast entschieden",
+    "load-order": "Das Spiel nutzt diese: die Ladereihenfolge hat entschieden",
+    open: "Das Spiel nutzt diese vorerst: noch offen",
+    only: "Das Spiel nutzt diese: es gibt nur diese",
+    unknown: "Mod Mallet kann nicht sagen, welche das Spiel nutzt",
+  },
+  decideInAssets: "In Asset-Kollisionen entscheiden",
   placeFile: "Ort-Akte",
   elsewhere: "Auch gesetzt in",
   elsewhereNone: "Kein anderer Ort nutzt dieses Modell.",

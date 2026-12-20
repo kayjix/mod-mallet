@@ -19,11 +19,22 @@ import { isGamePlugin } from "./game-plugins";
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectRef } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
-import { modelFile } from "./object-card";
+import { locate } from "./locate";
+import { CardChip, modelFile } from "./object-card";
 import { chooseObject, matchKey } from "./patch";
+import {
+  choiceOfLevel,
+  entryOf,
+  gistOf,
+  modOfPlugin,
+  RESTORE_CHOICES,
+  type RestoreEntry,
+  touchedEntries,
+} from "./restore-card";
 import { useRestoreTexts } from "./restore-texts";
 import { type Restore, restoresOf, withRestores } from "./restores";
 import type { PickHow } from "./selection";
+import { Disclosure } from "./ui/disclosure";
 import { Notice, UndoButton } from "./ui/kit";
 import { RESTORE_LEVELS } from "./wand-chain";
 
@@ -96,6 +107,7 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
   const { patchChoices } = useSession();
   const [open, setOpen] = useState(false);
   const [after, setAfter] = useState(false);
+  const [notInView, setNotInView] = useState(false);
   const [done, setDone] = useState<{
     before: typeof patchChoices;
     back: number;
@@ -208,7 +220,7 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
               setChoices(withRestores(decisions.choices, [{ object: object.id, restore: null }]))
             }
           >
-            {s.takeBackAgain(object.plugin)}
+            {s.takeBackAgain(modOfPlugin(object.plugin))}
           </button>
         ) : (
           <button
@@ -249,82 +261,131 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
     setDone({ before, back: plan.back.length, hidden: plan.hide.length });
     close();
   };
-  const shown = Math.min(Math.max(level, RESTORE_LEVELS.object), RESTORE_LEVELS.touching);
-  const names = (objects: AreaObject[]) => {
-    const counts = new Map<string, number>();
-    for (const one of objects) {
-      const name = one.name ?? modelFile(one.model);
-      counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
-    return [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(", ");
-  };
+  const game = gameRestoreOf(object, cell);
+  const gist = game === null ? null : gistOf(object, game.model);
+  const touched = touchedEntries(
+    plan.back.map(({ drawn }) => drawn),
+    plan.hide,
+  );
   const addAll = (objects: AreaObject[]) => {
     for (const one of objects) {
       pick(one, "add");
     }
   };
+  const gistText =
+    gist === null
+      ? s.gistPlain
+      : gist.kind === "swapped"
+        ? s.gistSwapped(gist.game, gist.mod, gist.modName)
+        : s.gistMoved(gist.game, gist.modName);
+  const chosen = choiceOfLevel(level);
+  const choiceText = { 2: s.choiceWith, 1: s.choiceOnly } as const;
+  const choiceHint = { 2: s.choiceWithHint, 1: s.choiceOnlyHint } as const;
   return (
     <div className="restore-object" data-open="true">
       <p className="restore-head">
         <GameIcon />
         <strong>{s.title}</strong>
       </p>
+      <p className="restore-gist">{gistText}</p>
+      <p className="restore-count">
+        <span>{s.touched(touched.count)}</span>
+        <InfoTip text={`${s.clickHint} ${s.pathsTold}`} />
+        <button
+          type="button"
+          className="small quiet"
+          title={s.highlightHint}
+          onClick={() => {
+            const all = [...touched.back, ...touched.hide];
+            setNotInView(
+              !locate(
+                all.map((entry) => entry.id),
+                all[0]?.at,
+              ),
+            );
+          }}
+        >
+          {s.highlightAll}
+        </button>
+        {notInView && <span className="aside">{s.notInView}</span>}
+      </p>
       <fieldset className="segmented restore-levels" data-size="small" aria-label={s.levelsHint}>
-        {([1, 2, 3] as const).map((at) => (
+        {RESTORE_CHOICES.map((at) => (
           <button
             type="button"
             key={at}
-            aria-pressed={shown === at}
-            title={s.levelHint[at - 1]}
+            aria-pressed={chosen === at}
+            title={choiceHint[at]}
             onClick={() => setLevel(at)}
           >
-            {s.level[at - 1]}
+            {choiceText[at]}
           </button>
         ))}
       </fieldset>
-      <p className="aside">
-        {s.summary(plan.back.length, plan.hide.length, object.plugin)}
-        <InfoTip text={`${s.clickHint} ${s.pathsTold}`} />
-      </p>
-      {check.floating.length > 0 && (
-        <Notice
-          tone="warning"
-          row
-          actions={
-            <button type="button" className="small" onClick={() => addAll(check.floating)}>
-              {s.add}
-            </button>
-          }
-        >
-          <p>{s.floating(check.floating.length, names(check.floating))}</p>
-        </Notice>
-      )}
-      {check.inside.length > 0 && (
-        <Notice
-          tone="warning"
-          row
-          actions={
-            <button type="button" className="small" onClick={() => addAll(check.inside)}>
-              {s.add}
-            </button>
-          }
-        >
-          <p>{s.inside(check.inside.length, names(check.inside))}</p>
-        </Notice>
-      )}
-      {check.waiting && <p className="aside">{unavailable ? s.unavailable : s.checking}</p>}
-      {!check.waiting && check.floating.length === 0 && check.inside.length === 0 && (
-        <p className="aside">{s.checked}</p>
-      )}
+      <div className="card-chips">
+        {check.floating.length > 0 && (
+          <CardChip
+            tone="warning"
+            more={
+              <p>
+                {s.floatingWhy}{" "}
+                <button type="button" className="small" onClick={() => addAll(check.floating)}>
+                  {s.addAll}
+                </button>
+              </p>
+            }
+          >
+            {s.floatingChip(check.floating.length)}
+          </CardChip>
+        )}
+        {check.inside.length > 0 && (
+          <CardChip
+            tone="warning"
+            more={
+              <p>
+                {s.insideWhy}{" "}
+                <button type="button" className="small" onClick={() => addAll(check.inside)}>
+                  {s.addAll}
+                </button>
+              </p>
+            }
+          >
+            {s.insideChip(check.inside.length)}
+          </CardChip>
+        )}
+        {check.waiting && (
+          <CardChip tone={unavailable ? "warning" : "neutral"} more={<p>{s.unavailable}</p>}>
+            {unavailable ? s.unavailableShort : s.checking}
+          </CardChip>
+        )}
+        {!check.waiting && check.floating.length === 0 && check.inside.length === 0 && (
+          <CardChip tone="ok">{s.checkedShort}</CardChip>
+        )}
+      </div>
+      <Disclosure title={s.details} hint={s.touched(touched.count)} className="restore-details">
+        <EntryGroup title={s.groupBack} entries={touched.back} />
+        <EntryGroup title={s.groupHidden} entries={touched.hide} />
+        <EntryGroup
+          title={s.groupFloating}
+          entries={check.floating.map(entryOf)}
+          onAdd={() => addAll(check.floating)}
+        />
+        <EntryGroup
+          title={s.groupInside}
+          entries={check.inside.map(entryOf)}
+          onAdd={() => addAll(check.inside)}
+        />
+      </Disclosure>
       <div className="restore-actions">
-        <label className="restore-after">
-          <input
-            type="checkbox"
-            checked={after}
-            onChange={(event) => setAfter(event.target.checked)}
-          />
-          {s.after}
-        </label>
+        <button
+          type="button"
+          className="small quiet"
+          aria-pressed={after}
+          title={s.after}
+          onClick={() => setAfter(!after)}
+        >
+          {s.preview}
+        </button>
         <span className="spacer" />
         <button type="button" className="small" onClick={close}>
           {s.cancel}
@@ -338,6 +399,55 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
           {s.apply}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** How many entries of a group the details list before they say how many more there are. */
+const LISTED = 40;
+
+/** One group of the details: each object a button that lights it in the view. */
+function EntryGroup({
+  title,
+  entries,
+  onAdd,
+}: {
+  title: string;
+  entries: RestoreEntry[];
+  onAdd?: () => void;
+}) {
+  const s = useRestoreTexts();
+  if (entries.length === 0) {
+    return null;
+  }
+  return (
+    <div className="restore-group">
+      <p className="restore-group-title">
+        <strong>
+          {title} ({entries.length})
+        </strong>
+        {onAdd !== undefined && (
+          <button type="button" className="small quiet" onClick={onAdd}>
+            {s.addAll}
+          </button>
+        )}
+      </p>
+      <ul>
+        {entries.slice(0, LISTED).map((entry) => (
+          <li key={`${entry.id.plugin}|${entry.id.localId}`}>
+            <button
+              type="button"
+              className="restore-entry"
+              title={s.entryHint}
+              onClick={() => locate([entry.id], entry.at)}
+            >
+              <span className="restore-entry-name">{entry.name}</span>
+              <span className="aside">{entry.mod}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {entries.length > LISTED && <p className="aside">{s.more(entries.length - LISTED)}</p>}
     </div>
   );
 }

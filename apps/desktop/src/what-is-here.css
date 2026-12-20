@@ -73,3 +73,11 @@
 .asset-places p {
   margin: 0;
 }
+
+/* Who decided which version the game shows (E2). */
+.what-is-here-decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}

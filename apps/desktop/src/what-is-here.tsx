@@ -1,27 +1,24 @@
-// "What is going on here?" on the card of an object picked in a 3D view
-// (package 6): which mod places it, which version of its mesh and textures
-// the game shows and the others the catalogue knows (picking one hands the
-// same file overrides to the mod manager as the catalogue does), the mods
-// competing for its mesh, the place file of where it stands and the other
-// places it is used. Bringing back the game's version, moving and hiding are
-// on the card itself, above this.
+// "Versions of its mesh and textures" on the card of an object picked in a
+// 3D view (package 6, E2): which mod places it, which version of its mesh and
+// textures the game shows now and how that came to be (you, the load order,
+// still open), with a link to the duel in Asset collisions where it is
+// decided, the place file of where it stands and the other places it is used.
+// Nothing is decided here; bringing back the game's version, moving and
+// hiding are on the card itself, above this.
 
 import { CircleHelp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { ActionResult, useAction, useSession } from "./Actions";
+import { useSession } from "./Actions";
 import { modLabel } from "./Catalogue";
-import { DuelDecision } from "./Compare";
-import { refreshAfterChoice } from "./catalogue-refresh";
 import { useCatalogueTexts } from "./catalogue-texts";
-import { duelNames, useFindings } from "./Duels";
 import type { AreaObject } from "./generated/area-objects";
 import type { AssetVersion, AssetVersions } from "./generated/asset-versions";
-import type { Action } from "./generated/rendered-report";
 import { LoadingLine } from "./LoadingMallet";
 import { placesToList } from "./model-places";
 import { placesOfModel, useModelUses } from "./model-uses";
 import { modelFile } from "./object-card";
 import { cellAt, duelsAtModels, modelKey, type PlaceRef, placeId, placeName } from "./place-file";
+import { versionDecision } from "./restore-card";
 import { Badge } from "./ui/controls";
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
@@ -56,7 +53,7 @@ export function WhatIsHere({ object, at }: { object: AreaObject; at: StandsIn })
       className="what-is-here"
       title={
         <span className="what-is-here-title" title={w.hint}>
-          <Icon of={CircleHelp} size={14} /> {w.title}
+          <Icon of={CircleHelp} size={14} /> {w.versionsTitle}
         </span>
       }
     >
@@ -93,7 +90,6 @@ function Body({ object, place }: { object: AreaObject; place: PlaceRef }) {
         )}
       </p>
       {placedBy && <p className="aside">{w.firstPlacedBy(object.id.plugin)}</p>}
-      {object.game != null && <p className="aside">{`${w.gameChanged} ${w.gameChangedHint}`}</p>}
       {object.model === "" ? (
         <p className="aside">{w.noModel}</p>
       ) : (
@@ -102,7 +98,6 @@ function Body({ object, place }: { object: AreaObject; place: PlaceRef }) {
             {w.model}: <code>{modelFile(object.model)}</code>
           </p>
           <VersionsPanel model={object.model} />
-          <DuelsPanel model={object.model} />
         </>
       )}
       <span className="what-is-here-links">
@@ -143,46 +138,6 @@ function Elsewhere({ model, here }: { model: string; here: PlaceRef }) {
   );
 }
 
-/** The duels over files of the mods that include this model's mesh. */
-function DuelsPanel({ model }: { model: string }) {
-  const { lang, report, mods, decisions, openCompare } = useSession();
-  const w = whatIsHereTexts[lang];
-  const duels = useMemo(() => duelsAtModels(report?.duels ?? [], [model]), [report, model]);
-  const byId = useFindings(report?.findings ?? []);
-  if (duels.length === 0) {
-    return null;
-  }
-  return (
-    <div className="what-is-here-duels">
-      <h4>{w.duels}</h4>
-      {duels.map(({ rendered }) => {
-        const names = duelNames(rendered.duel, mods);
-        const side = decisions[rendered.duel.id];
-        return (
-          <div key={rendered.duel.id} className="what-is-here-duel">
-            <p>
-              <strong>
-                {names[0]} / {names[1]}
-              </strong>{" "}
-              <Badge tone={side === undefined ? "warning" : "ok"}>
-                {side === undefined ? w.duelOpen : w.duelWins(names[side] ?? "")}
-              </Badge>{" "}
-              <button
-                type="button"
-                className="small quiet"
-                onClick={() => openCompare(rendered.duel.id)}
-              >
-                {w.compare}
-              </button>
-            </p>
-            <DuelDecision rendered={rendered} byId={byId} />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** The name a version goes by, as the catalogue spells it. */
 function versionName(
   version: AssetVersion,
@@ -203,21 +158,17 @@ function versionName(
 
 /**
  * Every version of the model's mesh and textures, the one the game shows
- * marked, and the others to pick as the catalogue offers them (its action,
- * its remembered choice, its way back).
+ * marked, who decided that, and the way to the duel where it is decided.
+ * Nothing is picked here.
  */
 function VersionsPanel({ model }: { model: string }) {
-  const { api, lang, mods, scannedAt } = useSession();
+  const { api, lang, mods, scannedAt, report, decisions, openCompare } = useSession();
   const c = useCatalogueTexts();
   const w = whatIsHereTexts[lang];
-  const action = useAction();
   const id = modelChoiceId(model);
   const [versions, setVersions] = useState<AssetVersions | null | undefined>(undefined);
   const [chosen, setChosen] = useState<string | undefined>(undefined);
-  const [pending, setPending] = useState<
-    { version: string | null; files: string[] | undefined } | undefined
-  >(undefined);
-  const [refreshFor, setRefreshFor] = useState<{ version: string | null } | null>(null);
+  const duels = useMemo(() => duelsAtModels(report?.duels ?? [], [model]), [report, model]);
   const names = useMemo(
     () => new Map([...mods.values()].map((info) => [info.mod.id, info.mod.name])),
     [mods],
@@ -238,49 +189,6 @@ function VersionsPanel({ model }: { model: string }) {
       live = false;
     };
   }, [api, model, id, scannedAt]);
-  // What the mod manager did is remembered once it did it, with the files it covered.
-  useEffect(() => {
-    if (pending === undefined || action.busy || action.outcome === null) {
-      return;
-    }
-    if (action.outcome.outcome.status === "applied") {
-      api.setAssetChoice(id, pending.version, pending.files).then(
-        (all) => setChosen(all[id]),
-        () => undefined,
-      );
-      setRefreshFor({ version: pending.version });
-    }
-    setPending(undefined);
-  }, [action.busy, action.outcome, pending, api, id]);
-  // Vortex deploys after it answers: read again until the game shows the choice.
-  useEffect(() => {
-    if (refreshFor === null) {
-      return;
-    }
-    let live = true;
-    void refreshAfterChoice(
-      () => api.assetVersions([model]),
-      setVersions,
-      (found) =>
-        refreshFor.version !== null &&
-        (found?.versions ?? []).some(
-          (version) =>
-            version.id === refreshFor.version && version.shown.length === version.files.length,
-        ),
-      () => live,
-      (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, model, refreshFor]);
-  const choose = (version: string | null, choice: Action) => {
-    setPending({
-      version,
-      files: choice.type === "file-overrides" ? choice.files : undefined,
-    });
-    void action.run(choice);
-  };
   if (versions === undefined) {
     return <LoadingLine text={w.versionsReading} />;
   }
@@ -291,11 +199,15 @@ function VersionsPanel({ model }: { model: string }) {
   const inGame = (version: AssetVersion) =>
     version.files.length > 0 && version.shown.length === version.files.length;
   const winning = all.find(inGame);
+  const decision = versionDecision(
+    all.length,
+    winning !== undefined && chosen === winning.id,
+    duels.map(({ rendered }) => ({ decided: decisions[rendered.duel.id] !== undefined })),
+    winning !== undefined,
+  );
+  const duel = duels.find(({ rendered }) => decisions[rendered.duel.id] === undefined) ?? duels[0];
   return (
     <div className="what-is-here-versions">
-      <h4>{w.versionsTitle}</h4>
-      {all.length === 1 && <p className="aside">{w.versionsOne}</p>}
-      {all.length > 1 && <p className="aside">{w.alternatives(all.length - 1)}</p>}
       <ul>
         {all.slice(0, 8).map((version) => {
           const meshes = version.files.filter((file) => file.startsWith("meshes/")).length;
@@ -311,40 +223,32 @@ function VersionsPanel({ model }: { model: string }) {
                     : c.versionPartlyInGame(version.shown.length, version.files.length)}
                 </Badge>
               )}
-              {chosen === version.id && <Badge>{c.versionChosen}</Badge>}
-              {version.choice && !inGame(version) && (
-                <button
-                  type="button"
-                  className="small"
-                  disabled={action.busy}
-                  title={w.takeHint}
-                  onClick={() => version.choice && choose(version.id, version.choice)}
-                >
-                  {w.take}
-                </button>
-              )}
             </li>
           );
         })}
       </ul>
-      {winning !== undefined && (
-        <p className="aside" title={w.thisOneWins}>
-          {w.thisOneWins}: {versionName(winning, names, c)} ·{" "}
-          {w.texturesOf(winning.files.filter((file) => !file.startsWith("meshes/")).length)}
-        </p>
-      )}
-      {chosen !== undefined && versions?.reset && (
-        <button
-          type="button"
-          className="small quiet"
-          disabled={action.busy}
-          title={c.resetHint}
-          onClick={() => versions.reset && choose(null, versions.reset)}
+      <p className="what-is-here-decision" data-decision={decision}>
+        <Badge
+          tone={
+            decision === "open" || decision === "unknown"
+              ? "warning"
+              : decision === "user"
+                ? "ok"
+                : "neutral"
+          }
         >
-          {w.reset}
-        </button>
-      )}
-      <ActionResult state={action} />
+          {w.decision[decision]}
+        </Badge>
+        {(duel !== undefined || all.length > 1) && (
+          <button
+            type="button"
+            className="small quiet"
+            onClick={() => openCompare(duel?.rendered.duel.id ?? null)}
+          >
+            {w.decideInAssets}
+          </button>
+        )}
+      </p>
     </div>
   );
 }
