@@ -30,7 +30,7 @@ use mallet_core::facts::installer::{
 };
 use mallet_core::{Action, Finding, GamePath, ModRef, OptionToTick, Subject, kinds};
 
-use crate::installer::{PLUGIN_EXTENSIONS, Setup, place};
+use crate::installer::{Deciding, PLUGIN_EXTENSIONS, Setup, place};
 use crate::{Analysis, Context, examples};
 
 /// How many names a finding quotes.
@@ -93,6 +93,10 @@ pub struct Unfit {
     pub untick: Vec<OptionToTick>,
     /// Options to choose instead, where a group needs one.
     pub tick: Vec<OptionToTick>,
+    /// Chosen options that no longer fit in a group that needs an option
+    /// while no other option of it can be chosen. They stay ticked: no
+    /// reinstall can fix them, and the finding says so.
+    pub stuck: Vec<OptionToTick>,
     /// The plugins the options to leave out were made for that are not
     /// active, by file name.
     pub needs: Vec<String>,
@@ -105,13 +109,19 @@ pub struct Unfit {
 
 impl Unfit {
     /// Running the installer again, with the options that no longer fit
-    /// unticked and the other choices kept.
-    pub fn action(&self) -> Action {
-        Action::ReinstallMod {
+    /// unticked and the other choices kept. `None` where there is nothing
+    /// a reinstall could change.
+    pub fn action(&self) -> Option<Action> {
+        // The installer on its own leaves out the plugins it names, so a
+        // reinstall helps with them even where no option is unticked.
+        if self.untick.is_empty() && self.plugins.is_empty() {
+            return None;
+        }
+        Some(Action::ReinstallMod {
             mod_ref: self.mod_ref.clone(),
             tick: self.tick.clone(),
             untick: self.untick.clone(),
-        }
+        })
     }
 
     /// Whether running the installer again leaves `plugin` out.
@@ -332,6 +342,7 @@ impl<'a> Review<'a> {
     fn unfit(&self, context: &Context<'_>, setup: &Setup<'_>) -> Option<Unfit> {
         let mut untick: Vec<OptionToTick> = Vec::new();
         let mut tick: Vec<OptionToTick> = Vec::new();
+        let mut stuck: Vec<OptionToTick> = Vec::new();
         let mut needs: Vec<String> = Vec::new();
         let mut plugins: Vec<String> = Vec::new();
 
@@ -364,6 +375,13 @@ impl<'a> Review<'a> {
                     // The group needs an option: the one the installer
                     // recommends now, else the first that can be used.
                     let Some(instead) = self.instead(setup, step, group, &leaving) else {
+                        // Nothing to choose instead: leaving them out would
+                        // leave the group empty. They are reported, without
+                        // a reinstall that cannot work.
+                        for candidate in leaving {
+                            stuck.push(candidate.place.clone());
+                            needs.extend(candidate.needs.iter().cloned());
+                        }
                         continue;
                     };
                     tick.push(instead);
@@ -404,7 +422,7 @@ impl<'a> Review<'a> {
             );
         }
 
-        if untick.is_empty() && plugins.is_empty() {
+        if untick.is_empty() && plugins.is_empty() && stuck.is_empty() {
             return None;
         }
         dedup_names(&mut needs);
@@ -427,6 +445,7 @@ impl<'a> Review<'a> {
             mod_ref: self.installer.mod_ref.clone(),
             untick,
             tick,
+            stuck,
             needs,
             plugins,
             masters,
@@ -547,11 +566,12 @@ fn status_now(
     option: &InstallerOption,
     flags: &HashMap<&str, &str>,
 ) -> OptionStatus {
-    option
-        .rules
-        .iter()
-        .find(|(condition, _)| setup.holds(condition, flags))
-        .map_or(option.default_status, |(_, status)| *status)
+    match setup.deciding_rule(option, flags) {
+        Deciding::Rule((_, status)) => *status,
+        Deciding::Default => option.default_status,
+        // Nothing is known: not a preference, and not greyed out.
+        Deciding::Unclear => OptionStatus::Optional,
+    }
 }
 
 /// The plugins a chosen option was made for that are not active, if the
@@ -564,10 +584,12 @@ fn gone_from(
     option: &InstallerOption,
     flags: &HashMap<&str, &str>,
 ) -> Vec<String> {
-    let deciding = option
-        .rules
-        .iter()
-        .find(|(condition, _)| setup.holds(condition, flags));
+    let deciding = match setup.deciding_rule(option, flags) {
+        Deciding::Rule(rule) => Some(rule),
+        Deciding::Default => None,
+        // An unreadable rule decides: the option is not said to be unfit.
+        Deciding::Unclear => return Vec::new(),
+    };
     let now = deciding.map_or(option.default_status, |(_, status)| *status);
     if matches!(now, OptionStatus::Recommended | OptionStatus::Required) {
         return Vec::new();
@@ -696,6 +718,7 @@ impl Analysis for OptionsNoLongerFit {
                 let places: Vec<String> = unfit
                     .untick
                     .iter()
+                    .chain(&unfit.stuck)
                     .map(|option| place(&[&option.step, &option.group, &option.option]))
                     .collect();
                 // What went: the mod that has a lost master, else a mod the
@@ -715,7 +738,7 @@ impl Analysis for OptionsNoLongerFit {
                     "" => switched_off.map_or_default(|source| source.name),
                     known => known.to_owned(),
                 };
-                Finding::new(
+                let finding = Finding::new(
                     &kinds::INSTALLER_OPTIONS_NO_LONGER_FIT,
                     Subject::Mod {
                         source: mod_ref.source.clone(),
@@ -723,7 +746,7 @@ impl Analysis for OptionsNoLongerFit {
                     },
                 )
                 .with_arg("mod", mod_ref.name.as_str())
-                .with_arg("count", count(unfit.untick.len()))
+                .with_arg("count", count(unfit.untick.len() + unfit.stuck.len()))
                 .with_arg(
                     "examples",
                     examples(places.iter().map(String::as_str), EXAMPLE_LIMIT),
@@ -739,8 +762,11 @@ impl Analysis for OptionsNoLongerFit {
                 )
                 .with_arg("pluginCount", count(unfit.plugins.len()))
                 .with_arg("gone", gone)
-                .with_provider(Some(mod_ref.clone()))
-                .with_action(unfit.action())
+                .with_provider(Some(mod_ref.clone()));
+                match unfit.action() {
+                    Some(action) => finding.with_action(action),
+                    None => finding,
+                }
             })
             .collect()
     }

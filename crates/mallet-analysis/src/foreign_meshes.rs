@@ -56,15 +56,15 @@ impl Analysis for ForeignMeshes {
             .into_iter()
             .filter_map(|(provider, mut meshes)| {
                 meshes.sort_by_key(|mesh| (!mesh.skinned, mesh.path.clone()));
-                let first = meshes.first()?;
+                meshes.first()?;
                 let subject = match &provider {
                     Some(mod_ref) => Subject::Mod {
                         source: mod_ref.source.clone(),
                         id: mod_ref.id.clone(),
                     },
-                    None => Subject::File {
-                        path: first.path.clone(),
-                    },
+                    // Meshes of no known mod are one group for the whole
+                    // setup: a subject that does not change with the files.
+                    None => Subject::Setup,
                 };
                 let skinned = meshes.iter().filter(|mesh| mesh.skinned).count();
                 let games: BTreeSet<&str> = meshes
@@ -217,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn meshes_of_no_known_mod_are_reported_by_file_and_unknown_variants_not_at_all() {
+    fn meshes_of_no_known_mod_are_one_finding_with_a_stable_subject() {
         let facts = Facts {
             foreign_meshes: vec![
                 mesh("data/meshes/a.nif", 83, false),
@@ -229,9 +229,13 @@ mod tests {
         let [finding] = found.as_slice() else {
             panic!("expected one finding, got {found:?}");
         };
-        assert_eq!(
-            finding.id.as_str(),
-            "meshes.made-for-other-game:file:data/meshes/a.nif"
-        );
+        assert_eq!(finding.id.as_str(), "meshes.made-for-other-game:setup");
+        // Other files do not change what the finding is about.
+        let facts = Facts {
+            foreign_meshes: vec![mesh("data/meshes/0.nif", 83, false)],
+            ..Facts::default()
+        };
+        let again = findings(&facts, &NoModSource);
+        assert_eq!(again.first().map(|found| &found.id), Some(&finding.id));
     }
 }

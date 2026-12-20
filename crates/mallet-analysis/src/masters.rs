@@ -49,7 +49,7 @@ impl Analysis for MissingMasters {
             active.contains(&master.to_lowercase())
                 || context.assets.is_loose(&GamePath::new("data").join(master))
         };
-        let stranded = stranded(plugins, &active);
+        let stranded = stranded(plugins, &is_there);
         let removal = context.removal();
 
         plugins
@@ -141,20 +141,16 @@ impl Analysis for MissingMasters {
 }
 
 /// The positions of the plugins that lose a master, and of those that
-/// build on them: all of them would have to go.
+/// build on them: all of them would have to go. A master counts as lost
+/// by the same test the findings use.
 fn stranded(
     plugins: &[mallet_core::facts::PluginFacts],
-    active: &HashSet<String>,
+    is_there: &dyn Fn(&str) -> bool,
 ) -> HashSet<usize> {
     let losing: Vec<usize> = plugins
         .iter()
         .enumerate()
-        .filter(|(_, plugin)| {
-            plugin
-                .masters
-                .iter()
-                .any(|master| !active.contains(&master.to_lowercase()))
-        })
+        .filter(|(_, plugin)| plugin.masters.iter().any(|master| !is_there(master)))
         .map(|(position, _)| position)
         .collect();
     let mut stranded: HashSet<usize> = losing.iter().copied().collect();
@@ -171,8 +167,8 @@ fn first_way(
     unfit: Option<&crate::removal::Unfit>,
     patch_mod: Option<&ModRef>,
 ) -> (&'static str, Action) {
-    if let Some(unfit) = unfit {
-        return ("reinstall", unfit.action());
+    if let Some(action) = unfit.and_then(crate::removal::Unfit::action) {
+        return ("reinstall", action);
     }
     if let Some(mod_ref) = patch_mod {
         return (
@@ -289,5 +285,12 @@ mod tests {
             ..Facts::default()
         };
         assert_eq!(run_all(&Context::new(&facts, &NoModSource)), Vec::new());
+    }
+
+    #[test]
+    fn a_master_that_is_installed_but_not_active_does_not_strand_its_plugins() {
+        let plugins = [plugin("Patch.esp", &["Present.esm"])];
+        assert_eq!(stranded(&plugins, &|_| true), HashSet::new());
+        assert_eq!(stranded(&plugins, &|_| false), HashSet::from([0usize]));
     }
 }

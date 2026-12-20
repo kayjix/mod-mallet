@@ -109,14 +109,18 @@ impl Analysis for RecentCrashes {
             return Vec::new();
         };
 
-        let mut in_dll: BTreeMap<String, Evidence<'_>> = BTreeMap::new();
+        // By the lower-cased name: the game does not tell one spelling of a
+        // file from another, and neither does the path identity. The first
+        // spelling seen is the one shown.
+        let mut in_dll: BTreeMap<String, (&str, Evidence<'_>)> = BTreeMap::new();
         let mut involved: BTreeMap<ModRef, Evidence<'_>> = BTreeMap::new();
         for log in &crashes.logs {
             let crashed_in = log.module().filter(|module| is_suspect(module, crashes));
             if let Some(module) = crashed_in {
                 in_dll
-                    .entry(module.to_owned())
-                    .or_default()
+                    .entry(module.to_lowercase())
+                    .or_insert_with(|| (module, Evidence::default()))
+                    .1
                     .add(log, log.address.clone());
             }
             for (mod_ref, clue) in clues(context, log, crashed_in) {
@@ -143,11 +147,11 @@ impl Analysis for RecentCrashes {
                     ),
                 ),
         ];
-        for (module, evidence) in in_dll {
-            let path = dll_path(&module, crashes);
+        for (module, evidence) in in_dll.into_values() {
+            let path = dll_path(module, crashes);
             findings.push(
                 Finding::new(&kinds::CRASHES_IN_DLL, Subject::File { path: path.clone() })
-                    .with_arg("file", module.as_str())
+                    .with_arg("file", module)
                     .with_arg("count", evidence.count())
                     .with_arg("last", evidence.last.unwrap_or("-"))
                     .with_provider(context.mods.provider_of(&path)),
@@ -353,6 +357,32 @@ mod tests {
             of_kind(&findings, "crashes.mod-involved"),
             Vec::<&Finding>::new()
         );
+    }
+
+    #[test]
+    fn a_dll_logged_in_two_spellings_is_one_finding() {
+        let facts = facts(vec![
+            log(
+                "b.log",
+                "2026-01-03 10:00",
+                "PHYSICS.DLL+1234",
+                &["PHYSICS.DLL"],
+                Vec::new(),
+            ),
+            log(
+                "a.log",
+                "2026-01-01 09:00",
+                "Physics.dll+1234",
+                &["Physics.dll"],
+                Vec::new(),
+            ),
+        ]);
+        let findings = run_all(&Context::new(&facts, &mods()));
+
+        let [finding] = of_kind(&findings, "crashes.in-dll")[..] else {
+            panic!("expected one finding, got {findings:?}");
+        };
+        assert_eq!(finding.args["count"], ArgValue::Number(2));
     }
 
     #[test]

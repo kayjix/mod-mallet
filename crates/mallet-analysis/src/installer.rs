@@ -170,32 +170,79 @@ impl<'a> Setup<'a> {
         option: &InstallerOption,
         flags: &HashMap<&str, &str>,
     ) -> bool {
-        option
-            .rules
-            .iter()
-            .find(|(condition, _)| self.holds(condition, flags))
-            .is_some_and(|(condition, status)| {
-                matches!(status, OptionStatus::Recommended | OptionStatus::Required)
+        // A rule that could not be read may or may not apply: nothing after
+        // it can be said to be the first that does.
+        matches!(
+            self.deciding_rule(option, flags),
+            Deciding::Rule((condition, status))
+                if matches!(status, OptionStatus::Recommended | OptionStatus::Required)
                     && asks_about_a_file(condition)
-            })
+        )
     }
 
+    /// Whether `condition` holds. A condition that could not be read is
+    /// taken to hold: for a page or a file that is installed under a
+    /// condition, that is the safe side. Rules that decide an option's
+    /// status use [`Setup::deciding_rule`] instead.
     pub(crate) fn holds(&self, condition: &Condition, flags: &HashMap<&str, &str>) -> bool {
+        self.evaluate(condition, flags).unwrap_or(true)
+    }
+
+    /// The first rule of `option` that applies, or that it is not known
+    /// whether there is one.
+    pub(crate) fn deciding_rule<'o>(
+        &self,
+        option: &'o InstallerOption,
+        flags: &HashMap<&str, &str>,
+    ) -> Deciding<'o> {
+        for rule in &option.rules {
+            match self.evaluate(&rule.0, flags) {
+                Some(true) => return Deciding::Rule(rule),
+                Some(false) => {}
+                None => return Deciding::Unclear,
+            }
+        }
+        Deciding::Default
+    }
+
+    /// Whether `condition` holds, or `None` where it cannot be told
+    /// because a part could not be read.
+    fn evaluate(&self, condition: &Condition, flags: &HashMap<&str, &str>) -> Option<bool> {
         match condition {
-            Condition::All(parts) => parts.iter().all(|part| self.holds(part, flags)),
-            Condition::Any(parts) => parts.iter().any(|part| self.holds(part, flags)),
+            Condition::All(parts) => {
+                let mut unclear = false;
+                for part in parts {
+                    match self.evaluate(part, flags) {
+                        Some(false) => return Some(false),
+                        None => unclear = true,
+                        Some(true) => {}
+                    }
+                }
+                if unclear { None } else { Some(true) }
+            }
+            Condition::Any(parts) => {
+                let mut unclear = false;
+                for part in parts {
+                    match self.evaluate(part, flags) {
+                        Some(true) => return Some(true),
+                        None => unclear = true,
+                        Some(false) => {}
+                    }
+                }
+                if unclear { None } else { Some(false) }
+            }
             Condition::File { file, state } => {
                 let (installed, active) = self.file_state(file);
-                match state {
+                Some(match state {
                     FileState::Active => active,
                     FileState::Inactive => installed && !active,
                     FileState::Missing => !installed,
-                }
+                })
             }
             Condition::Flag { name, value } => {
-                flags.get(name.as_str()).copied().unwrap_or_default() == value
+                Some(flags.get(name.as_str()).copied().unwrap_or_default() == value)
             }
-            Condition::Unknown => true,
+            Condition::Unknown => None,
         }
     }
 
@@ -214,6 +261,16 @@ impl<'a> Setup<'a> {
         };
         (installed || active, active)
     }
+}
+
+/// Which rule decides how an installer presents an option.
+pub(crate) enum Deciding<'o> {
+    /// The first rule that applies.
+    Rule(&'o (Condition, OptionStatus)),
+    /// No rule applies: the option's default status counts.
+    Default,
+    /// A rule that could not be read comes first; nothing is known.
+    Unclear,
 }
 
 /// Where an option is in its installer: the names of its step, its group
@@ -585,6 +642,22 @@ mod tests {
             &["Skyrim.esm"],
         );
         facts.plugins.clear();
+        assert_eq!(findings(&facts), Vec::<Finding>::new());
+    }
+
+    #[test]
+    fn a_rule_that_could_not_be_read_hides_the_rules_after_it() {
+        let mut unreadable = recommended_if("City.esp", FileState::Active);
+        unreadable.insert(0, (Condition::Unknown, OptionStatus::Optional));
+        let facts = facts(
+            vec![step(
+                "Patches",
+                Selection::Any,
+                vec![option("City Overhaul", unreadable)],
+            )],
+            Vec::new(),
+            &["Skyrim.esm", "City.esp"],
+        );
         assert_eq!(findings(&facts), Vec::<Finding>::new());
     }
 }

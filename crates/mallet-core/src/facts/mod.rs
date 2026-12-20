@@ -164,11 +164,26 @@ pub struct PluginFacts {
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
+#[serde(from = "RecordIdWire")]
 pub struct RecordId {
     /// File name of the plugin that defines the record, in lower case.
     pub plugin: String,
     /// The record's number within that plugin.
     pub local_id: u32,
+}
+
+/// A [`RecordId`] as written down: read through [`RecordId::new`], so a
+/// plugin name in another case still gives the same identity.
+#[derive(serde::Deserialize)]
+struct RecordIdWire {
+    plugin: String,
+    local_id: u32,
+}
+
+impl From<RecordIdWire> for RecordId {
+    fn from(wire: RecordIdWire) -> Self {
+        Self::new(&wire.plugin, wire.local_id)
+    }
 }
 
 impl RecordId {
@@ -258,4 +273,16 @@ pub enum ExtenderPluginStatus {
         /// The reason as the extender logged it.
         reason: String,
     },
+}
+
+#[cfg(test)]
+mod record_id_tests {
+    use super::RecordId;
+
+    #[test]
+    fn a_record_id_read_from_json_has_a_lower_case_plugin() {
+        let read: RecordId = serde_json::from_str(r#"{"plugin":"Skyrim.ESM","local_id":19}"#)
+            .unwrap_or_else(|_| RecordId::new("", 0));
+        assert_eq!(read, RecordId::new("skyrim.esm", 19));
+    }
 }
