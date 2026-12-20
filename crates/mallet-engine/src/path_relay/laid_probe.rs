@@ -260,7 +260,7 @@ fn laid_places() {
 }
 
 /// The moves the user's patch keeps at the Solitude harbour (2026-12-19):
-/// the Midwood Isle longboat's eight parts, a piece of its dock and the
+/// the moved boat's eight parts, a piece of its dock and the
 /// twelve things on its deck, then a crate pile and a barrel of the game's.
 fn harbour_moves() -> Vec<ObjectMove> {
     let moved = |plugin: &str, local_id: u32, from: [i32; 3], offset: [i32; 3]| ObjectMove {

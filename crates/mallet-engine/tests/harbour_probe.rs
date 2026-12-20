@@ -20,6 +20,7 @@
 
 #![allow(
     clippy::unwrap_used,
+    clippy::panic,
     clippy::indexing_slicing,
     clippy::print_stdout,
     clippy::too_many_lines,
@@ -61,14 +62,23 @@ impl Reference {
             assert!(!value.is_empty(), "set {name} to run this probe");
             value
         };
-        let number = |text: &str| text.trim().parse::<i64>().unwrap();
+        let number = |text: &str| {
+            text.trim()
+                .parse::<i64>()
+                .unwrap_or_else(|_| panic!("{text:?} is not a number"))
+        };
         let point = |name: &str| {
             let text = get(name);
             let values: Vec<i32> = text.split(',').map(|v| number(v) as i32).collect();
-            [values[0], values[1], values[2]]
+            let [x, y, z] = values[..] else {
+                panic!("{name} must read x,y,z, not {text:?}");
+            };
+            [x, y, z]
         };
         let ids = get("MALLET_PROBE_BOAT_IDS");
-        let (first, last) = ids.split_once('-').unwrap();
+        let (first, last) = ids
+            .split_once('-')
+            .unwrap_or_else(|| panic!("MALLET_PROBE_BOAT_IDS must read first-last, not {ids:?}"));
         Self {
             plugin: get("MALLET_PROBE_PLUGIN"),
             boat: number(first) as u32..=number(last) as u32,
@@ -292,7 +302,7 @@ fn the_harbour() {
     }
 }
 
-/// The Midwood Isle longboat the user moved at the harbour (nine `move:`
+/// The boat the user moved at the harbour (nine `move:`
 /// choices of the active patch, by 975 east and 420 north) and what stands
 /// around it: which plugin's version of each part the game uses, where it
 /// reads now, and the places, characters and markers near where it stood and
