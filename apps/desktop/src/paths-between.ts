@@ -8,7 +8,9 @@ import type { PathFixChoice } from "./generated/loaded-patch";
 import type { LostPlace, PathConflict, RenderedReport } from "./generated/rendered-report";
 import { CELL } from "./map-places.ts";
 import type { PatchChoices } from "./patch";
+import { isRelayKept } from "./path-builds.ts";
 import { isPathLocation } from "./path-location.ts";
+import { lostArea, relayBuild } from "./paths-relay.ts";
 
 /** The prefix of the choices about meshes between mods. */
 export const PATHFIX = "pathfix:";
@@ -89,9 +91,20 @@ export function pathFixesOf(choices: PatchChoices): PathFixChoice[] {
 }
 
 /**
+ * Whether the place of a mesh is laid anew and kept in the patch: a region
+ * laid anew repairs the place as well as a decision on the mesh does, and
+ * the Paths list says "Laid anew" for it.
+ */
+export function isLaidAnew(conflict: PathConflict, choices: PatchChoices): boolean {
+  return isRelayKept(choices, relayBuild(lostArea(conflict.location, lostOf(conflict))));
+}
+
+/**
  * The meshes between mods of the report that need attention (ADR 0097):
- * broken ones nobody decided yet and nobody set aside. Changed paths that
- * still work are not among them.
+ * broken ones nobody decided yet, that are not laid anew in the patch and
+ * nobody set aside. Changed paths that still work are not among them. Every
+ * count of open paths (Mal, the sidebar, the overview) reads this, so that
+ * it agrees with the status chips of the Paths list.
  */
 export function openPathConflicts(
   report: RenderedReport,
@@ -102,7 +115,8 @@ export function openPathConflicts(
     (conflict) =>
       isBroken(conflict) &&
       !isSetAside(conflict, setAside) &&
-      pathDecisionOf(choices, conflict.navmesh) === undefined,
+      pathDecisionOf(choices, conflict.navmesh) === undefined &&
+      !isLaidAnew(conflict, choices),
   );
 }
 

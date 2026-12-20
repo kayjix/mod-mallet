@@ -980,10 +980,6 @@ export function CompareStage3D({
                     }
               }
             />
-            <WhatIsHere
-              object={cardObject}
-              at={place.type === "interior" ? { cell: place.cell } : { world: place.world }}
-            />
             {(onPick !== undefined || onPickMany !== undefined) && (
               <div className="stage3-card-actions">
                 <button
@@ -1007,6 +1003,10 @@ export function CompareStage3D({
                 </button>
               </div>
             )}
+            <WhatIsHere
+              object={cardObject}
+              at={place.type === "interior" ? { cell: place.cell } : { world: place.world }}
+            />
           </div>
         )}
         {highlight !== null && (

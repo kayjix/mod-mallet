@@ -31,7 +31,6 @@ export interface WhatIsHereTexts {
   placeFile: string;
   elsewhere: string;
   elsewhereNone: string;
-  below: string;
   // The places an asset is used at
   usedAt: string;
   usedAtHint: (read: number) => string;
@@ -76,7 +75,6 @@ const en: WhatIsHereTexts = {
   placeFile: "Place file",
   elsewhere: "Also placed in",
   elsewhereNone: "No other place uses this model.",
-  below: "Back to the game's version, move and hide are on this card.",
   usedAt: "Where it is used",
   usedAtHint: (read) =>
     `Places read so far: ${read}. Mod Mallet reads a place when you look at it or open its place file.`,
@@ -122,7 +120,6 @@ const de: WhatIsHereTexts = {
   placeFile: "Ort-Akte",
   elsewhere: "Auch gesetzt in",
   elsewhereNone: "Kein anderer Ort nutzt dieses Modell.",
-  below: "Zurück zur Version des Spiels, Verschieben und Verstecken findest du auf dieser Karte.",
   usedAt: "Wo es verwendet wird",
   usedAtHint: (read) =>
     `Bisher gelesene Orte: ${read}. Mod Mallet liest einen Ort, wenn du ihn ansiehst oder seine Ort-Akte öffnest.`,

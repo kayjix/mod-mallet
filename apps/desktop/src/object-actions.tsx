@@ -20,7 +20,7 @@ import type { Texts } from "./i18n";
 import { LocateButton } from "./locate";
 import { MoveButtons, MovedNote } from "./move-controls";
 import { useMovesTexts } from "./moves-texts";
-import { CardLine } from "./object-card";
+import { CardChip, CardLine } from "./object-card";
 import { ObjectConflicts } from "./object-conflicts";
 import { ObjectReason, whereaboutsOf } from "./object-reason";
 import { useObjectReasonTexts } from "./object-reason-texts";
@@ -147,9 +147,9 @@ export function WaitingNote({ object }: { object: ObjectRef }) {
   const { decisions } = useDecisions();
   const r = useObjectReasonTexts();
   return decisions.waits(object) ? (
-    <CardLine tone="warning" more={<p>{collisionsTexts[lang].hiddenWhenOn}</p>}>
+    <CardChip tone="warning" more={<p>{collisionsTexts[lang].hiddenWhenOn}</p>}>
       {r.waitingShort}
-    </CardLine>
+    </CardChip>
   ) : null;
 }
 
@@ -263,6 +263,8 @@ export function FreeObjectActions({
   place,
   tools,
   interior = false,
+  against,
+  conflicts: showConflicts = true,
 }: {
   object: AreaObject;
   /** The worldspace or interior cell it is in. */
@@ -270,6 +272,10 @@ export function FreeObjectActions({
   tools?: PartTools;
   /** Whether `place` is an interior cell. */
   interior?: boolean;
+  /** The objects of the other mods it would be moved away from. */
+  against?: ObjectRef[];
+  /** Whether to list the collisions it is part of; false on the card of a spot that is open itself. */
+  conflicts?: boolean;
 }) {
   const { t, lang } = useSession();
   const { decisions, setChoices } = useDecisions();
@@ -292,17 +298,17 @@ export function FreeObjectActions({
     />
   );
   // The collisions and door spots it is part of, and which hiding it decided.
-  const conflicts = (
+  const conflicts = showConflicts ? (
     <>
       <ObjectConflicts objects={[object.id]} />
       {/* Two doors in one doorway the scan did not find (ADR 0067). */}
       <DoorMergeOffer object={object} place={place} interior={interior} anchors={anchors} />
     </>
-  );
+  ) : null;
   const together =
     tools === undefined ? null : <PartsTogether tools={tools} place={place} interior={interior} />;
   // Or a little to one side instead (ADR 0060).
-  const move = <MoveButtons object={object} tools={tools} />;
+  const move = <MoveButtons object={object} tools={tools} against={against} />;
   const movedNote = <MovedNote object={object} />;
   // What a place where characters do something is, and who uses it (ADR 0069).
   const action = (
@@ -338,7 +344,9 @@ export function FreeObjectActions({
           </>,
         )}
         {movedNote}
-        <p className="aside">{t.anchorAsking}</p>
+        <div className="card-chips">
+          <CardChip tone="neutral">{t.anchorAsking}</CardChip>
+        </div>
         {action}
         {person}
         {conflicts}
@@ -358,18 +366,20 @@ export function FreeObjectActions({
           </>,
         )}
         {movedNote}
-        <CardLine
-          tone="warning"
-          icon={<LockIcon />}
-          more={
-            <>
-              <p>{t.anchorLocked}</p>
-              {anchors !== null && <AnchorReasons anchors={anchors} />}
-            </>
-          }
-        >
-          {r.lockedShort}
-        </CardLine>
+        <div className="card-chips">
+          <CardChip
+            tone="warning"
+            icon={<LockIcon />}
+            more={
+              <>
+                <p>{t.anchorLocked}</p>
+                {anchors !== null && <AnchorReasons anchors={anchors} />}
+              </>
+            }
+          >
+            {r.lockedShort}
+          </CardChip>
+        </div>
         {action}
         {person}
         {conflicts}
@@ -402,25 +412,27 @@ export function FreeObjectActions({
         <p>{own.hideHint}</p>,
       )}
       {movedNote}
-      {careful && anchors !== null && (
-        <CardLine
-          tone="warning"
-          more={
-            <>
-              <p>{t.anchorCareful}</p>
-              <AnchorReasons anchors={anchors} />
-            </>
-          }
-        >
-          {r.carefulShort}
-        </CardLine>
-      )}
-      {isGameObject(object) && (
-        <CardLine tone="warning" more={<p>{t.workObjectGame}</p>}>
-          {r.gameShort}
-        </CardLine>
-      )}
-      <WaitingNote object={object.id} />
+      <div className="card-chips">
+        {careful && anchors !== null && (
+          <CardChip
+            tone="warning"
+            more={
+              <>
+                <p>{t.anchorCareful}</p>
+                <AnchorReasons anchors={anchors} />
+              </>
+            }
+          >
+            {r.carefulShort}
+          </CardChip>
+        )}
+        {isGameObject(object) && (
+          <CardChip tone="warning" more={<p>{t.workObjectGame}</p>}>
+            {r.gameShort}
+          </CardChip>
+        )}
+        <WaitingNote object={object.id} />
+      </div>
       {action}
       {person}
       {conflicts}

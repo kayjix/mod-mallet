@@ -246,7 +246,6 @@ export interface Texts {
   workOpen: string;
   workSpotOf: (index: number, total: number) => string;
   workCannotHide: string;
-  workGameObjectStays: string;
   workReset: string;
   workPrevious: string;
   workNext: string;
@@ -659,8 +658,6 @@ export const texts: Record<Lang, Texts> = {
     workOpen: "open",
     workSpotOf: (index, total) => `Spot ${index} of ${total}`,
     workCannotHide: "Other things refer to it, so it cannot be hidden safely.",
-    workGameObjectStays:
-      "The game's own object, changed by this mod. Choosing the other mod leaves it standing.",
     workReset: "Undecide",
     workPrevious: "Previous",
     workNext: "Next",
@@ -1141,8 +1138,6 @@ export const texts: Record<Lang, Texts> = {
     workOpen: "offen",
     workSpotOf: (index, total) => `Stelle ${index} von ${total}`,
     workCannotHide: "Anderes verweist darauf; es lässt sich nicht gefahrlos ausblenden.",
-    workGameObjectStays:
-      "Objekt des Spiels, von dieser Mod verändert. Wählst du die andere Mod, bleibt es stehen.",
     workReset: "Zurücksetzen",
     workPrevious: "Zurück",
     workNext: "Weiter",

@@ -7,10 +7,11 @@ import { ClipboardList, X } from "lucide-react";
 import { objectHex } from "./plugin-names";
 import { IconButton } from "./ui/controls";
 import "./object-card.css";
-import { type ReactNode, useId, useState } from "react";
+import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import type { AreaObject } from "./generated/area-objects";
 import type { Lang } from "./i18n";
+import { useObjectReasonTexts } from "./object-reason-texts";
 import { matchKey } from "./patch";
 import type { PlaceRef } from "./place-file";
 import { placeFileTexts } from "./place-file-texts";
@@ -97,6 +98,65 @@ export function CardLine({
   );
 }
 
+/**
+ * A warning or a fact as a compact chip with a ⓘ: the few words stay, the
+ * longer text opens below the row of chips. Put chips in a `.card-chips` row.
+ */
+export function CardChip({
+  tone = "info",
+  icon,
+  children,
+  more,
+}: {
+  tone?: LineTone;
+  icon?: ReactNode;
+  children: ReactNode;
+  /** The longer text, behind the ⓘ. */
+  more?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <span className="card-chip" data-tone={tone}>
+        <span className="card-chip-sign">{icon ?? <ToneIcon tone={tone} />}</span>
+        <span className="card-chip-text">{children}</span>
+        {more !== undefined && (
+          <MoreButton open={open} onToggle={() => setOpen(!open)} controls={id} />
+        )}
+      </span>
+      {more !== undefined && open && (
+        <div className="card-line-more card-chip-more" id={id}>
+          {more}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * What the view puts in the actions row of a card: the button that brings an
+ * object back to the game's version. The card's reason renders it beside hide
+ * and move, so that the actions stand in one row.
+ */
+const CardRestore = createContext<ReactNode>(null);
+
+/** The element the card's actions row holds for bringing the game's version back; null where none. */
+export function useCardRestore(): ReactNode {
+  return useContext(CardRestore);
+}
+
+/**
+ * What a card holds below its head: the page's actions (`children`), with
+ * `restore` going into their row. Without actions, `restore` stands alone.
+ */
+export function CardExtras({ restore, children }: { restore: ReactNode; children?: ReactNode }) {
+  if (children === undefined || children === null) {
+    return <>{restore}</>;
+  }
+  return <CardRestore.Provider value={restore}>{children}</CardRestore.Provider>;
+}
+
 /** The model path of an object cut to its file name, for a title. */
 export const modelFile = (model: string) => model.split("/").pop() ?? model;
 
@@ -117,6 +177,7 @@ export function ObjectCardHead({
 }) {
   const { t, lang, openPlace } = useSession();
   const back = useRestoreTexts();
+  const r = useObjectReasonTexts();
   const { decisions } = useDecisions();
   // The version of the object a decision takes back is the one drawn, so the origin names it.
   const takenBack = restoresOf(decisions.choices).get(matchKey(object.id))?.restore ?? null;
@@ -142,29 +203,30 @@ export function ObjectCardHead({
         )}
         <IconButton icon={X} label={t.viewerClose} onClick={onClose} />
       </div>
-      <p className="object-plugin">
+      <div className="object-plugin card-chips">
         <span className="object-plugin-name" title={`${t.mapObjectFrom}: ${object.plugin}`}>
           {object.plugin}
         </span>
         <MoreButton open={open} onToggle={() => setOpen(!open)} controls={id} />
-      </p>
+        {object.game != null && (
+          <CardChip
+            more={
+              <p>
+                {t.mapObjectGameChanged(object.plugin)}.{" "}
+                {t.mapObjectGameHow(
+                  object.game.swapped,
+                  object.game.moved,
+                  object.game.model == null ? null : modelFile(object.game.model),
+                )}
+              </p>
+            }
+          >
+            {r.gameChangedShort}
+          </CardChip>
+        )}
+      </div>
       {takenBack !== null && (
         <CardLine>{back.versionTakenBack(takenBack.from, takenBack.by)}</CardLine>
-      )}
-      {object.game != null && (
-        <CardLine
-          more={
-            <p>
-              {t.mapObjectGameHow(
-                object.game.swapped,
-                object.game.moved,
-                object.game.model == null ? null : modelFile(object.game.model),
-              )}
-            </p>
-          }
-        >
-          {t.mapObjectGameChanged(object.plugin)}
-        </CardLine>
       )}
       {open && (
         <div className="card-line-more" id={id}>

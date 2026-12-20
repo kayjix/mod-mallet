@@ -71,7 +71,7 @@ import {
 } from "./move-mode";
 import { type Move, moveKeysOf, moveOf } from "./moves";
 import { writesObjects } from "./names-mode";
-import { ObjectCardHead } from "./object-card";
+import { CardExtras, ObjectCardHead } from "./object-card";
 import { useObjectTools } from "./object-tools";
 import { matchKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
@@ -1167,25 +1167,30 @@ export function InteriorView({
               onClose={picking.clear}
               at={{ type: "interior", cell }}
             />
-            <WhatIsHere object={picked} at={{ cell }} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
-            <RestoreObject
-              object={picked}
-              view={{
-                layer: layer.current,
+            <CardExtras
+              restore={
+                <RestoreObject
+                  object={picked}
+                  view={{
+                    layer: layer.current,
+                    selection: [picked, ...selection.filter((part) => part !== picked)],
+                    level: picking.level,
+                    setLevel: picking.setLevel,
+                    pick: picking.pick,
+                    cell,
+                  }}
+                />
+              }
+            >
+              {objectExtra?.(picked, {
                 selection: [picked, ...selection.filter((part) => part !== picked)],
-                level: picking.level,
-                setLevel: picking.setLevel,
-                pick: picking.pick,
-                cell,
-              }}
-            />
-            {objectExtra?.(picked, {
-              selection: [picked, ...selection.filter((part) => part !== picked)],
-              level,
-              layer: layer.current ?? undefined,
-              startMove: move.start,
-            })}
+                level,
+                layer: layer.current ?? undefined,
+                startMove: move.start,
+              })}
+            </CardExtras>
+            <WhatIsHere object={picked} at={{ cell }} />
           </div>
         )}
       </div>

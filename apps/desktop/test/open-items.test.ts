@@ -18,7 +18,9 @@ import {
   sizeOf,
 } from "../src/open-items.ts";
 import type { Pair } from "../src/patch.ts";
+import { pathBuildKey } from "../src/path-builds.ts";
 import { LEAVE, pathFixKey } from "../src/paths-between.ts";
+import { lostArea, relayBuild } from "../src/paths-relay.ts";
 
 const NAVMESH = "skyrim.esm:00a1b3";
 
@@ -110,6 +112,23 @@ test("a mesh left on purpose, repaired or set aside is not open any more", () =>
   assert.deepEqual(
     openItemsOf(input({ report, ignored: new Set(["navmeshes.paths-broken:a"]) })),
     [],
+  );
+});
+
+test("Mal's count leaves out a place laid anew in the patch, as the Paths list does", () => {
+  const report = reportWith(3);
+  const conflict = report.pathConflicts?.[0];
+  assert.ok(conflict !== undefined);
+  const lost = conflict.state.type === "broken" ? conflict.state.lost : [];
+  const build = relayBuild(lostArea(conflict.location, lost));
+  const kept = { [pathBuildKey(build)]: JSON.stringify(build) };
+  assert.deepEqual(openItemsOf(input({ report, choices: kept })), []);
+  // Another place laid anew does not settle this one.
+  const other = relayBuild(lostArea({ type: "exterior", world: "Tamriel", x: 9, y: 9 }, lost));
+  assert.equal(
+    openItemsOf(input({ report, choices: { [pathBuildKey(other)]: JSON.stringify(other) } }))
+      .length,
+    1,
   );
 });
 

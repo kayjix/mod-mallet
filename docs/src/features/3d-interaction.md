@@ -421,16 +421,40 @@ The card of the object picked (`object-card.tsx`, `object-actions.tsx`,
 `object-reason.tsx`) is short lines (`CardLine`: a sign and a few words),
 with longer text behind a small ⓘ that opens below its line.
 
+**The rules of the card** (tests: `object-card-rules.test.ts`,
+`open-items.test.ts`), top to bottom, so that every card has the same
+shape and fits at 1280 x 720:
+
+- *The head*: name, number and ✕, with ✕ always at the right end of the
+  head's one row, whatever else the head holds (the place file's button
+  made it wrap into the card before).
+- *One status line*: why the patch hides, moves or keeps it.
+- *The actions in one row*: hide or show, *Move…*, *Back to the game's
+  version* and the ⓘ of what they do. Nothing is explained in a paragraph;
+  explanations are behind a ⓘ or a tooltip.
+- *Warnings and facts as compact chips* with a ⓘ each (*The game may miss
+  it*, *Part of the game itself*, *Game object, changed by a mod* beside
+  the plugin), the longer text under the row once opened.
+- *Details folded*: *What is going on here?* is the last thing on the card.
+- *No object is left without a way to hide it by a rule that is not said.*
+  Where the card of a part of a collision's spot cannot hide it with its
+  side (a game object a mod changed stays when the other mod is chosen; a
+  part the scan keeps from hiding) it offers *Hide this object* on its own,
+  after what ties it, with the same warnings as anywhere
+  (`hideKindOf`, `FreeObjectActions` with `against`). Where the game's ties
+  say it cannot be done without, the card says so in one short line with ⓘ
+  (*The game needs this object*) and the button stands there disabled.
+
 1. **Head**: the name; the object's number in its plugin as a small ID in
    the corner; ✕; the plugin it comes from as one quiet line, with who
    placed it and the model behind its ⓘ.
    An object of the game that a mod moved, turned, resized or swapped for
-   another object gets a line "The game's own object, changed by …", with
-   what changed, the game's model where it was swapped, and why keeping the
-   other mod leaves it standing behind its ⓘ (`AreaObject::game`, read with
+   another object gets a chip "Game object, changed by a mod" beside the
+   plugin, with what changed and the game's model where it was swapped
+   behind its ⓘ (`AreaObject::game`, read with
    the area: the last version of the game's own plugins against the one the
    game uses, by the scan's measures).
-   Below it a small button with the game's icon, *Back to the game's
+   Its small button with the game's icon, *Back to the game's
    version*, opens a panel (`restore-object.tsx`): the wand's three levels
    above; what it does ("Brings back 1 object as the game had it and hides
    3 objects JK's Whiterun put on it"); a check that names what would
@@ -452,8 +476,9 @@ with longer text behind a small ⓘ that opens below its line.
    *Move…* below decide it on its own.
 3. **Actions in fixed places**: *Show it again* or *Show only this one*
    for something hidden; otherwise *Hide this object* (or *Hide anyway* for
-   something careful), *Move…*, *Back to where it was*, and the ⓘ of what
-   they do. While the game's ties are asked, or where the game cannot do
+   something careful), *Move…*, *Back to the game's version* (it takes the
+   place beside them; its open panel takes the whole width), and the ⓘ of
+   what they do. While the game's ties are asked, or where the game cannot do
    without it, the hide button stands there disabled, so nothing moves when
    the answer comes. Something hidden is not offered for moving.
 4. **Warnings**, always with their sign: *The game needs this object*,
@@ -659,3 +684,4 @@ changed.
 - 2026-12-20 (P15): the ties of the move pane, the follow-hiding list of an action place and the spot's wand ask `object_anchors_answer` and name the plugins that could not be read in the notice of unknown ties; the follow-hiding list moves or hides nothing while the ties are unknown.
 - **2026-12-20** (plan 3 package P13): the height cut's ends keep half a metre apart also with the lower end off, so the upper end does not go to the bottom.
 - 2026-12-20 (P16): the wait for the link to answer after a Vortex restart outlives the page that started it; a failed question of the carried-along moves is asked again up to three times; the things of the area shown are forgotten only by the layer that remembered them; the place file takes the outside moves of a place also where the main world is not known.
+- 2026-12-20 (plan 3 package C2): the card of an object has one shape (head with ✕ at its end, one status line, the actions in one row, warnings as chips with ⓘ, details folded last, no explaining paragraph); a game object a mod changed, picked at a spot of Map collisions, can be hidden on its own (it had no hide button, only a sentence that choosing the other mod leaves it standing).

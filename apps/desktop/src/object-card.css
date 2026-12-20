@@ -2,13 +2,20 @@
 
 /* Name, the number in its plugin as a small ID in the corner, close. */
 .relief-object-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  display: flex;
   align-items: center;
   gap: 8px;
 }
 
+/* The close button always ends the head's row, whatever else it holds. */
+.relief-object-head > :last-child {
+  flex: none;
+  margin-left: auto;
+}
+
 .object-name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -22,13 +29,15 @@
 
 .object-plugin {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin: 0;
+  gap: 4px 6px;
+  margin: 2px 0 0;
   color: var(--muted);
 }
 
 .object-plugin-name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -140,4 +149,78 @@
 .card-line-more ul {
   margin: 0;
   padding-left: 18px;
+}
+
+/* Warnings and facts as compact chips; the longer text opens below the row. */
+.card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 6px;
+}
+
+.card-chips:empty {
+  display: none;
+}
+
+.card-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 4px 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.card-chip-sign {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.card-chip-sign svg {
+  width: 14px;
+  height: 14px;
+}
+
+.card-chip-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card-chip[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--warning) 50%, var(--border));
+  color: var(--warning);
+}
+
+.card-chip[data-tone="danger"] {
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+  color: var(--danger);
+}
+
+.card-chip[data-tone="ok"] {
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--border));
+  color: var(--ok);
+}
+
+.card-chip[data-tone="neutral"],
+.card-chip[data-tone="info"] {
+  color: var(--muted);
+}
+
+.card-chip .card-more {
+  width: 15px;
+  height: 15px;
+  font-size: 0.65rem;
+}
+
+/* Opens under the whole row, not beside a chip. */
+.card-chip-more {
+  flex: 0 0 100%;
+  margin-left: 0;
 }

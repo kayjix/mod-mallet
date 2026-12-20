@@ -46,7 +46,7 @@ import type { Picked } from "./map-places";
 import { useNavmeshProposals } from "./navmesh-automation";
 import { NotFineSign } from "./not-fine-mark";
 import { patchTexts } from "./patch-texts";
-import { buildOffers, isRelayKept, pathBuildKey } from "./path-builds";
+import { buildOffers, pathBuildKey } from "./path-builds";
 import { offerDoors, offeredDoor } from "./path-edit-tools";
 import {
   checkOf,
@@ -62,6 +62,7 @@ import {
 import {
   findingsOf,
   isBroken,
+  isLaidAnew,
   isSetAside,
   isSpokenName,
   lostCounts,
@@ -81,7 +82,7 @@ import { LegendBox } from "./paths-legend-box";
 import { MalProposal } from "./paths-mal";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { pathsModeTexts } from "./paths-mode-texts";
-import { jointsNote, leanTitle, lostArea, relayBuild } from "./paths-relay";
+import { jointsNote, leanTitle, lostArea } from "./paths-relay";
 import { pathsRelayTexts } from "./paths-relay-texts";
 import { type ChosenSeen, newlyChosen, type RepairLook, useRepairGlow } from "./paths-repair-draw";
 import {
@@ -643,9 +644,7 @@ function ConflictCard({
   // A region laid anew and kept in the patch repairs the place as well as a
   // decision on the place itself does.
   const { decisions } = useDecisions();
-  const laidAnew =
-    decision === undefined &&
-    isRelayKept(decisions.choices, relayBuild(lostArea(conflict.location, lostOf(conflict))));
+  const laidAnew = decision === undefined && isLaidAnew(conflict, decisions.choices);
   const malHere = useCallback(
     (drawn: WorldDrawn | null) => onMal(conflict.navmesh, drawn),
     [onMal, conflict.navmesh],

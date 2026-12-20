@@ -45,3 +45,16 @@
   gap: 6px;
   font-size: 0.85rem;
 }
+
+/* Closed, its button joins the card's row of actions; open, it takes the whole width. */
+.restore-object:not([data-open]) {
+  display: contents;
+}
+
+.restore-object[data-open] {
+  flex: 0 0 100%;
+}
+
+.restore-object:not([data-open]) > [role="status"] {
+  flex: 0 0 100%;
+}
