@@ -131,11 +131,9 @@ fn closable_slits(
     let mut closed = 0usize;
     let mut ground: Option<Vec<GroundCell>> = None;
     for shape in meshes {
-        let candidates: Vec<_> = slit_candidates(shape, &input.roads)
-            .into_iter()
-            .filter(|slit| !slit.triangles().is_empty())
-            .collect();
-        if candidates.is_empty() {
+        let mut candidates = slit_candidates(shape, &input.roads);
+        candidates.slits.retain(|slit| !slit.triangles().is_empty());
+        if candidates.slits.is_empty() {
             continue;
         }
         let ground =

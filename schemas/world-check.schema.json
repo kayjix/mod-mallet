@@ -63,7 +63,8 @@
         "leftBlocked": 0,
         "leftDoor": 0,
         "leftWater": 0,
-        "leftWide": 0
+        "leftWide": 0,
+        "unseenEdges": 0
       }
     }
   },
@@ -641,6 +642,20 @@
       "description": "The corners where new paths and the paths around them, or two stretches\nof new paths, met at a point only, and what was done about them.",
       "type": "object",
       "properties": {
+        "closedIn": {
+          "description": "Of those left, how many because the paths around the corner have no\nopen edges facing each other to lay a triangle on.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "covered": {
+          "description": "Of those left, how many because other paths lie over the gap.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
         "found": {
           "description": "How many corners there were.",
           "type": "integer",
@@ -659,6 +674,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "misshapen": {
+          "description": "Of those left, how many because the triangle in the gap would be a\nsplinter or turn the wrong way.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
         "solid": {
           "description": "Of those left, how many because something solid stands in the gap.",
           "type": "integer",
@@ -668,6 +690,13 @@
         },
         "steep": {
           "description": "Of those left, how many because the floor between is too steep.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "unread": {
+          "description": "Of those left, how many because the paths beside the gap could not\nbe read.",
           "type": "integer",
           "format": "uint32",
           "default": 0,
@@ -1732,6 +1761,13 @@
           "description": "How many holes over roads are left because they are wider than a\nslit.",
           "type": "integer",
           "format": "uint32",
+          "minimum": 0
+        },
+        "unseenEdges": {
+          "description": "How many open edges of the paths over roads were not looked at at\nall, because one mesh has more of them than are looked at or the\nedge is too long: a hole at one of them is neither closed nor in the\ncounts above.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
           "minimum": 0
         }
       },

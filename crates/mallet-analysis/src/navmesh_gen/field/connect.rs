@@ -14,7 +14,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use super::{Floor, Floors, SEED_WINDOW, to_f64, whole_up};
+use super::{Floor, Floors, SEED_WINDOW, apart, to_f64, whole_up};
 use crate::forest::{join, root};
 use crate::navmesh_gen::Settings;
 use crate::navmesh_gen::raster::Heightfield;
@@ -212,7 +212,11 @@ impl Floors {
             // holds for a floor left out as a wood as well, though the way
             // itself kept out of the wood: the strip is one column to each
             // side, and a way that hugs a wood's edge would else be the
-            // sliver this widening is there to prevent.
+            // sliver this widening is there to prevent. What is a wood is a
+            // share of obstacles around a floor measured against a limit,
+            // not a wall: the column beside the way is ground a character
+            // can stand on either way, and no floor further in comes back
+            // (the tests `a_way_beside_a_wood_*` hold it to that).
             for floor in path {
                 let beside = joining
                     .before
@@ -257,7 +261,7 @@ impl Floors {
                     field.origin[1] + (to_f64(floor.y) + 0.5) * settings.cell,
                 ];
                 (at[0] - seed[0]).hypot(at[1] - seed[1])
-                    + f64::from((floor.floor - unit).abs()) * settings.height * 0.25
+                    + f64::from(apart(floor.floor, unit)) * settings.height * 0.25
             };
             // The floors of the door's own spot, with how far they lie.
             let mut near: Vec<(f64, u32)> = Vec::new();
@@ -268,7 +272,7 @@ impl Floors {
                     };
                     near.extend((first..first.saturating_add(count)).filter_map(|number| {
                         let floor = self.get(number)?;
-                        ((floor.floor - unit).abs() <= self.agent).then(|| (away(floor), number))
+                        (apart(floor.floor, unit) <= self.agent).then(|| (away(floor), number))
                     }));
                 }
             }
@@ -314,7 +318,7 @@ impl Floors {
                     };
                     patch.extend((first..first.saturating_add(count)).filter(|other| {
                         self.get(*other)
-                            .is_some_and(|other| (other.floor - base.2).abs() <= self.climb)
+                            .is_some_and(|other| apart(other.floor, base.2) <= self.climb)
                     }));
                 }
             }
@@ -352,7 +356,7 @@ impl Floors {
                     };
                     let far = away(floor);
                     if floor.alive
-                        && (floor.floor - unit).abs() <= high
+                        && apart(floor.floor, unit) <= high
                         && far <= NEAR_SEED
                         && best.is_none_or(|(known, _)| far < known)
                     {
@@ -810,6 +814,173 @@ mod tests {
             assert_eq!(old, new, "case {case}");
         }
         assert!(found_some > 40, "only {found_some} cases found a way");
+    }
+
+    /// Two blocks of floors that stay, two columns wide at the west and the
+    /// east edge of a grid nine columns wide and seven deep, and between
+    /// them floors taken away, with every link they had before. The middle
+    /// row (3) lay far enough from an edge for a way; the rows south of it
+    /// did not. `wood` says which of the floors taken away were left out as
+    /// a wood.
+    #[allow(clippy::type_complexity)]
+    fn two_blocks(
+        wood: &dyn Fn(i64, i64) -> bool,
+    ) -> (Floors, Vec<[Option<u32>; 4]>, Vec<u16>, Vec<bool>) {
+        let (width, depth) = (9i64, 7i64);
+        let at = |x: i64, y: i64| -> Option<u32> {
+            (x >= 0 && y >= 0 && x < width && y < depth)
+                .then(|| u32::try_from(x + y * width).ok())
+                .flatten()
+        };
+        let (mut all, mut before, mut clearance, mut left_out) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for y in 0..depth {
+            for x in 0..width {
+                let between = (2..=6).contains(&x);
+                all.push(Floor {
+                    x,
+                    y,
+                    floor: 0,
+                    ceiling: crate::navmesh_gen::SKY,
+                    links: [None; 4],
+                    region: 0,
+                    alive: !between,
+                });
+                let mut links = [None; 4];
+                for (slot, (dx, dy)) in links.iter_mut().zip(super::super::DIRECTIONS) {
+                    *slot = at(x + dx, y + dy);
+                }
+                before.push(links);
+                clearance.push(if y >= 3 { 8 } else { 0 });
+                left_out.push(between && wood(x, y));
+            }
+        }
+        let columns = (0..width * depth)
+            .map(|number| (u32::try_from(number).unwrap_or(0), 1))
+            .collect();
+        let mut floors = Floors {
+            width,
+            depth,
+            columns,
+            all,
+            regions: Vec::new(),
+            agent: 32,
+            climb: 11,
+            linked: None,
+        };
+        floors.link(32, 11);
+        (floors, before, clearance, left_out)
+    }
+
+    /// Which rows of the columns between the blocks have floors that stay.
+    fn rows_between(floors: &Floors) -> Vec<Vec<i64>> {
+        (2..=6)
+            .map(|x| {
+                floors
+                    .all
+                    .iter()
+                    .filter(|floor| floor.x == x && floor.alive)
+                    .map(|floor| floor.y)
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_way_beside_a_wood_brings_back_the_column_beside_it_and_none_further_in() {
+        // The wood lies north of the middle row. The way runs along its
+        // edge and never in it; with the floors beside it, it is three
+        // columns wide, one of them the wood's first. Without that one it
+        // would be two wide here, and one wide between two woods: the sliver
+        // the widening is there to prevent. Nothing further in comes back.
+        let (mut floors, before, clearance, left_out) = two_blocks(&|_, y| y >= 4);
+        let joining = Joining {
+            before: &before,
+            clearance: &clearance,
+            left_out: &left_out,
+            seeds: &[],
+            least: 1,
+            steps: 12,
+            door_steps: 0,
+        };
+        assert!(floors.one_pass(&joining, &[], &mut Known::new()));
+        assert_eq!(rows_between(&floors), vec![vec![2, 3, 4]; 5]);
+    }
+
+    #[test]
+    fn a_way_does_not_run_through_a_wood_for_a_group_no_door_stands_on() {
+        // The wood takes the middle row too: there is no way but through
+        // it, and none is made. The floors left out stay out.
+        let (mut floors, before, clearance, left_out) = two_blocks(&|_, y| y >= 3);
+        let joining = Joining {
+            before: &before,
+            clearance: &clearance,
+            left_out: &left_out,
+            seeds: &[],
+            least: 1,
+            steps: 12,
+            door_steps: 12,
+        };
+        assert!(!floors.one_pass(&joining, &[], &mut Known::new()));
+        assert_eq!(rows_between(&floors), vec![Vec::<i64>::new(); 5]);
+        // A door's group is joined through the wood when nothing else
+        // does: the last of its tries.
+        let door = [0u32];
+        assert!(floors.one_pass(&joining, &door, &mut Known::new()));
+        assert!(rows_between(&floors).iter().all(|rows| !rows.is_empty()));
+    }
+
+    /// On any grid, for groups no door stands on: a floor left out as a wood
+    /// comes back only as the floor beside a floor that stays and is none of
+    /// the wood's (a way runs over floors taken away and over floors of
+    /// groups it passes).
+    #[test]
+    fn a_way_beside_a_wood_brings_back_wood_only_right_beside_it() {
+        let mut dice = Dice(0x0D5_0D5);
+        let mut back = 0;
+        for case in 0..400 {
+            let (width, depth) = (6 + i64::from(dice.next(10)), 6 + i64::from(dice.next(10)));
+            let (mut floors, before) = grid(&mut dice, width, depth);
+            let count = floors.all.len();
+            let clearance: Vec<u16> = (0..count)
+                .map(|_| u16::try_from(dice.next(9)).unwrap_or(0))
+                .collect();
+            let left_out: Vec<bool> = floors
+                .all
+                .iter()
+                .map(|floor| !floor.alive && dice.next(3) == 0)
+                .collect();
+            floors.link(32, 11);
+            let joining = Joining {
+                before: &before,
+                clearance: &clearance,
+                left_out: &left_out,
+                seeds: &[],
+                least: 1,
+                steps: 2 + i32::try_from(dice.next(14)).unwrap_or(2),
+                door_steps: 0,
+            };
+            let was: Vec<bool> = floors.all.iter().map(|floor| floor.alive).collect();
+            floors.one_pass(&joining, &[], &mut Known::new());
+            for (number, floor) in floors.all.iter().enumerate() {
+                if was[number] || !floor.alive || !left_out[number] {
+                    continue;
+                }
+                back += 1;
+                // A floor that stays, is no wood, and had this one beside it
+                // before erosion.
+                let beside_a_way = floors.all.iter().enumerate().any(|(other, way)| {
+                    way.alive
+                        && !left_out[other]
+                        && before[other]
+                            .iter()
+                            .flatten()
+                            .any(|beyond| index(*beyond) == number)
+                });
+                assert!(beside_a_way, "case {case}: floor {number} came back alone");
+            }
+        }
+        assert!(back > 20, "only {back} floors of a wood came back");
     }
 
     /// The search that keeps what it learns in a list of all floors is the

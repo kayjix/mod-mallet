@@ -214,6 +214,21 @@ pub struct PathBuildJoints {
     /// Of those left, how many because the gap is too wide for a triangle.
     #[serde(default)]
     pub wide: u32,
+    /// Of those left, how many because other paths lie over the gap.
+    #[serde(default)]
+    pub covered: u32,
+    /// Of those left, how many because the triangle in the gap would be a
+    /// splinter or turn the wrong way.
+    #[serde(default)]
+    pub misshapen: u32,
+    /// Of those left, how many because the paths beside the gap could not
+    /// be read.
+    #[serde(default)]
+    pub unread: u32,
+    /// Of those left, how many because the paths around the corner have no
+    /// open edges facing each other to lay a triangle on.
+    #[serde(default)]
+    pub closed_in: u32,
 }
 
 /// How far paths the generator made can be trusted (ADR 0119): from the

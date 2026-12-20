@@ -523,7 +523,9 @@ function PlaceRow({
   // only grows where there is something to answer or to read.
   const slitsLeft = check?.slits === undefined ? 0 : slitsLeftOf(check.slits);
   const slitsClosed = check?.slits?.closed ?? 0;
-  const hasBody = silent || place.group === "repairable" || slitsClosed + slitsLeft > 0;
+  const slitsUnseen = check?.slits?.unseenEdges ?? 0;
+  const slitsTold = slitsClosed + slitsLeft + slitsUnseen > 0;
+  const hasBody = silent || place.group === "repairable" || slitsTold;
   const parts = [
     place.buried > 0 ? w.buried(place.buried) : null,
     (place.floating ?? 0) > 0 ? w.floating(place.floating ?? 0) : null,
@@ -564,9 +566,9 @@ function PlaceRow({
               {m.undo}
             </button>
           )}
-          {check?.slits !== undefined && slitsClosed + slitsLeft > 0 && (
+          {check?.slits !== undefined && slitsTold && (
             <span className="world-quiet" title={w.slitsHint(check.slits)}>
-              {w.slitsLine(slitsClosed, slitsLeft)}
+              {w.slitsLine(slitsClosed, slitsLeft, slitsUnseen)}
             </span>
           )}
           {place.group === "repairable" &&

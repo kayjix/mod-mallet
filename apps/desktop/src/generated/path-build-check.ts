@@ -308,6 +308,15 @@ export interface ObjectRef2 {
  */
 export interface PathBuildJoints {
   /**
+   * Of those left, how many because the paths around the corner have no
+   * open edges facing each other to lay a triangle on.
+   */
+  closedIn?: number;
+  /**
+   * Of those left, how many because other paths lie over the gap.
+   */
+  covered?: number;
+  /**
    * How many corners there were.
    */
   found: number;
@@ -321,6 +330,11 @@ export interface PathBuildJoints {
    */
   left: number;
   /**
+   * Of those left, how many because the triangle in the gap would be a
+   * splinter or turn the wrong way.
+   */
+  misshapen?: number;
+  /**
    * Of those left, how many because something solid stands in the gap.
    */
   solid?: number;
@@ -328,6 +342,11 @@ export interface PathBuildJoints {
    * Of those left, how many because the floor between is too steep.
    */
   steep?: number;
+  /**
+   * Of those left, how many because the paths beside the gap could not
+   * be read.
+   */
+  unread?: number;
   /**
    * Of those left, how many because the gap is too wide for a triangle.
    */

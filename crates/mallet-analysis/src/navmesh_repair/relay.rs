@@ -308,9 +308,8 @@ pub fn relay_thorough(
     super::joints::join_built(&mut built, &super::joints::blocked_by(&solids));
     let over = overlap::drop_joined_over_kept(near, &mut built, &before_joints);
     built.joints.triangles = built.joints.triangles.saturating_sub(over);
-    // Those corners stay joined at the corner only; no reason is named for
-    // them, so `steep`, `solid` and `wide` stay as the joints found them.
-    built.joints.left = built.joints.left.saturating_add(over);
+    // Those corners stay joined at the corner only, for what lies over them.
+    built.joints.leave_covered(over);
     built.restored = keep.difference(&cut).copied().collect();
     built.given_back = u32::try_from(built.restored.len()).unwrap_or(u32::MAX);
     built.overlap_millis = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);

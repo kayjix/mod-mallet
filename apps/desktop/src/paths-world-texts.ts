@@ -99,8 +99,8 @@ export interface PathsWorldTexts {
   /** The chip of a place where paths are laid anew, and what it says. */
   laidAnew: string;
   laidAnewHint: string;
-  /** The line on an open card about the slits in roads, and its tooltip. */
-  slitsLine: (closed: number, left: number) => string;
+  /** The line on an open card about the slits in roads (with how many stretches of the paths' edge were not looked at), and its tooltip. */
+  slitsLine: (closed: number, left: number, unseen: number) => string;
   slitsHint: (slits: SlitCount) => string;
   listLabel: string;
 }
@@ -210,7 +210,7 @@ const en: PathsWorldTexts = {
   legendLaid: "Paths laid anew",
   laidAnew: "Laid anew",
   laidAnewHint: "New paths are laid over ground whose only paths lie buried under it.",
-  slitsLine: (closed, left) =>
+  slitsLine: (closed, left, unseen) =>
     [
       closed > 0
         ? closed === 1
@@ -218,6 +218,7 @@ const en: PathsWorldTexts = {
           : `${closed} gaps in roads closed`
         : "",
       left > 0 ? (left === 1 ? "1 left open" : `${left} left open`) : "",
+      unseen > 0 ? `${unseen} not checked` : "",
     ]
       .filter((part) => part !== "")
       .join(", "),
@@ -226,7 +227,12 @@ const en: PathsWorldTexts = {
       `Narrow gaps (up to about two metres) in the paths over a road are closed where the ground between is flat enough, free of objects, dry and away from doors and places characters walk to.`,
       `Closed: ${slits.closed}.`,
       `Left open: ${slits.leftWide} too wide, ${slits.leftWater} over water, ${slits.leftDoor} at a door, ${slits.leftAnchor} near a place characters walk to or start from, ${slits.leftBlocked} with something in the way.`,
-    ].join(" "),
+      (slits.unseenEdges ?? 0) > 0
+        ? `Not checked: ${slits.unseenEdges} stretches of the paths' edge over a road, because this place has too many of them or they are too long. Gaps there are neither closed nor counted.`
+        : "",
+    ]
+      .filter((part) => part !== "")
+      .join(" "),
   listLabel: "Mallet your world",
 };
 
@@ -339,7 +345,7 @@ const de: PathsWorldTexts = {
   laidAnew: "Neu gelegt",
   laidAnewHint:
     "Über Boden, dessen einzige Wege vergraben darunter liegen, werden neue Wege gelegt.",
-  slitsLine: (closed, left) =>
+  slitsLine: (closed, left, unseen) =>
     [
       closed > 0
         ? closed === 1
@@ -347,6 +353,7 @@ const de: PathsWorldTexts = {
           : `${closed} Lücken in Straßen geschlossen`
         : "",
       left > 0 ? (left === 1 ? "1 bleibt offen" : `${left} bleiben offen`) : "",
+      unseen > 0 ? `${unseen} nicht geprüft` : "",
     ]
       .filter((part) => part !== "")
       .join(", "),
@@ -355,7 +362,12 @@ const de: PathsWorldTexts = {
       "Schmale Lücken (bis etwa zwei Meter) in den Wegen über einer Straße werden geschlossen, wo der Boden dazwischen flach genug, frei von Objekten und trocken ist und weit von Türen und Zielen von Figuren liegt.",
       `Geschlossen: ${slits.closed}.`,
       `Offen geblieben: ${slits.leftWide} zu breit, ${slits.leftWater} über Wasser, ${slits.leftDoor} an einer Tür, ${slits.leftAnchor} nahe einem Ziel oder Startpunkt von Figuren, ${slits.leftBlocked} mit etwas im Weg.`,
-    ].join(" "),
+      (slits.unseenEdges ?? 0) > 0
+        ? `Nicht geprüft: ${slits.unseenEdges} Randstücke der Wege über einer Straße, weil dieser Ort zu viele davon hat oder sie zu lang sind. Lücken dort sind weder geschlossen noch gezählt.`
+        : "",
+    ]
+      .filter((part) => part !== "")
+      .join(" "),
   listLabel: "Mallet your world",
 };
 

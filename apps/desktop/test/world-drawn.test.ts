@@ -214,3 +214,28 @@ test("paths laid anew are drawn green with a legend of their own, and what the r
   // Without the step nothing of the region is drawn.
   assert.equal(worldDrawn(base, [{ type: "dissolve" }], texts)?.overlay.added.length, 0);
 });
+
+test("open edges over roads that were not looked at are told on the card and in its tooltip", () => {
+  const slits = {
+    closed: 1,
+    leftWide: 0,
+    leftWater: 0,
+    leftDoor: 0,
+    leftAnchor: 0,
+    leftBlocked: 2,
+    unseenEdges: 4,
+  };
+  for (const lang of ["en", "de"] as const) {
+    const words = pathsWorldTexts[lang];
+    assert.match(words.slitsLine(1, 2, 4), /4/);
+    assert.equal(words.slitsLine(1, 2, 0), words.slitsLine(1, 2, 0).replace(/4/, ""));
+    assert.notEqual(words.slitsLine(0, 0, 4), "");
+    const told = words.slitsHint(slits);
+    const quiet = words.slitsHint({ ...slits, unseenEdges: 0 });
+    assert.ok(told.length > quiet.length);
+    assert.ok(told.startsWith(quiet));
+    // Data written before the count existed says nothing about it.
+    const { unseenEdges: _, ...old } = slits;
+    assert.equal(words.slitsHint(old), quiet);
+  }
+});
