@@ -220,15 +220,7 @@ test("no shorter reach: the wand reaches as far as it can (ADR 0103)", () => {
   const start = scene.findIndex((one) => one.name === "RailNorth");
   const all = wandChain(scene, start, WAND_LEVELS.structure);
   assert.deepEqual(names(all.map((at) => scene[at] as Named)), names(scene));
-  // A reach of about 3 m, as the ring of tools could set it, is no more:
-  // the rail at 670 up takes the legs on the ground all the same.
-  const asBefore = wandChain as (
-    parts: readonly WandPart[],
-    start: number,
-    level: number,
-    reach: number,
-  ) => number[];
-  assert.deepEqual(asBefore(scene, start, WAND_LEVELS.structure, 300), all);
+  // The rail at 670 up takes the legs on the ground all the same.
 });
 
 test("a higher level never takes less than a lower one (ADR 0103)", () => {

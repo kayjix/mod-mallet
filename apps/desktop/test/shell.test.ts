@@ -93,9 +93,14 @@ describe("the sidebar on every page", () => {
       lines.push(...outline(render(view, { ...usual, askFirst: first })));
     }
     const text = `${lines.join("\n")}\n`;
-    if (process.env.UPDATE_SNAPSHOTS === "1" || !existsSync(snapshotFile)) {
+    if (process.env.UPDATE_SNAPSHOTS === "1") {
       writeFileSync(snapshotFile, text);
     }
+    // A missing file is a failure, not something to write and then match.
+    assert.ok(
+      existsSync(snapshotFile),
+      "the sidebar's outline is missing: UPDATE_SNAPSHOTS=1 writes it",
+    );
     assert.equal(
       text,
       readFileSync(snapshotFile, "utf8"),
@@ -126,8 +131,12 @@ describe("the top bar on every page but the first run", () => {
   test("the patch comes before the mod manager, and both after the search's room", () => {
     for (const view of VIEWS.filter((view) => view !== "places")) {
       const markup = renderTop(view, usual);
-      assert.ok(markup.indexOf("global-search") < markup.indexOf("editing-chip"), view);
-      assert.ok(markup.indexOf("editing-chip") < markup.indexOf("manager-status"), view);
+      const search = markup.indexOf("global-search");
+      const chip = markup.indexOf("editing-chip");
+      const manager = markup.indexOf("manager-status");
+      assert.ok(search >= 0 && chip >= 0 && manager >= 0, `all three are drawn: ${view}`);
+      assert.ok(search < chip, view);
+      assert.ok(chip < manager, view);
     }
   });
 
@@ -140,10 +149,11 @@ describe("the page's name lives in the top bar only", () => {
   const kit = readFileSync(`${srcDir}ui/kit.tsx`, "utf8");
 
   test("the page header draws no title", () => {
-    const header = kit.slice(
-      kit.indexOf("export function PageHeader"),
-      kit.indexOf("export interface Choice"),
-    );
+    const from = kit.indexOf("export function PageHeader");
+    const to = kit.indexOf("export interface Choice");
+    assert.ok(from >= 0 && to > from, "the markers of the page header's source are found");
+    const header = kit.slice(from, to);
+    assert.ok(header.length > 20);
     assert.doesNotMatch(header, /<h1/);
     assert.doesNotMatch(header, /usePageTitle/);
   });

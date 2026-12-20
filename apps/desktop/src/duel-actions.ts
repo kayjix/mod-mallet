@@ -1,6 +1,7 @@
 // Which actions of a duel a side winning sends, without the files a choice decided.
 
 import type { Action, ModDuel } from "./generated/rendered-report";
+import type { PatchChoices } from "./patch";
 
 /**
  * The actions that make `side` win, as the mod manager is to get them:
@@ -37,4 +38,39 @@ export function sideActions(
     }
   }
   return { actions, kept, unknown };
+}
+
+/** What of a carried out duel decides what is recorded. */
+export interface PickResult {
+  /** How many objects the pick hid. */
+  hidden: number;
+  /** The patch's choices after it. */
+  choices: PatchChoices;
+  /** How many actions failed or were held back. */
+  failed: number;
+}
+
+/**
+ * Carries out picking a side with `run` and records what became of it:
+ * the choices where objects were hidden, and the side as decided only
+ * where nothing failed, so that a duel not carried out can be picked
+ * again. Where `run` rejects, nothing is recorded.
+ */
+export async function settlePick<R extends PickResult>(
+  run: () => Promise<R>,
+  record: {
+    setChoices: (choices: PatchChoices) => void;
+    decide: () => void;
+    onDecided?: () => void;
+  },
+): Promise<R> {
+  const result = await run();
+  if (result.hidden > 0) {
+    record.setChoices(result.choices);
+  }
+  record.onDecided?.();
+  if (result.failed === 0) {
+    record.decide();
+  }
+  return result;
 }

@@ -2,12 +2,12 @@
 // mods that lie close together, such as the bridges at Markarth, decided
 // together, segment by segment where wanted.
 
-import { objectKey } from "./area-layer";
-import { type Decided, decidedOf as decidedTogether } from "./decisions";
+import { type Decided, decidedOf as decidedTogether } from "./decisions.ts";
 import type { MapPassage, MapSpot } from "./generated/rendered-report";
 import type { CollisionSpot } from "./health";
-import { KINDS_WORST_FIRST, type WorkKind } from "./map-places";
-import { type PatchChoices, spotKey } from "./patch";
+import { KINDS_WORST_FIRST, type WorkKind } from "./map-places.ts";
+import { objectKey } from "./object-key.ts";
+import { type PatchChoices, spotKey } from "./patch.ts";
 
 /** Spots of the same two mods this close belong to one cluster, in game units (about 30 m). */
 const CLUSTER_GAP = 2048;

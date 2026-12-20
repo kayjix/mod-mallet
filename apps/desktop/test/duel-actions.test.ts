@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sideActions } from "../src/duel-actions.ts";
+import { settlePick, sideActions } from "../src/duel-actions.ts";
 
 const duel = {
   resolutions: [
@@ -24,4 +24,27 @@ test("where the choices could not be read no file override is sent and each is c
   // The action that is no file override still goes.
   assert.equal(found.actions.length, 1);
   assert.equal(sideActions(duel, 1, null).actions.length, 0);
+});
+
+test("a pick that failed is not recorded as decided and can be made again", async () => {
+  const log: string[] = [];
+  const record = {
+    setChoices: () => log.push("choices"),
+    decide: () => log.push("decide"),
+    onDecided: () => log.push("told"),
+  };
+  const choices = {};
+  const failed = await settlePick(async () => ({ hidden: 2, choices, failed: 1 }), record);
+  assert.equal(failed.failed, 1);
+  assert.deepEqual(log, ["choices", "told"]);
+  log.length = 0;
+  await settlePick(async () => ({ hidden: 0, choices, failed: 0 }), record);
+  assert.deepEqual(log, ["told", "decide"]);
+  log.length = 0;
+  await assert.rejects(
+    settlePick(async () => {
+      throw new Error("down");
+    }, record),
+  );
+  assert.deepEqual(log, [], "a rejected pick records nothing");
 });

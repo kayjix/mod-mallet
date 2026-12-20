@@ -8,7 +8,7 @@ import { test } from "node:test";
 import type { Api } from "../src/api";
 import type { ModTrouble, RenderedReport } from "../src/generated/rendered-report";
 import type { Cluster } from "../src/review-clusters";
-import { partsOfPlace, takeSuggestions } from "../src/take-suggestions.ts";
+import { takeEverySuggestion } from "../src/take-every.ts";
 import {
   brokenPathsAt,
   byTrouble,
@@ -21,7 +21,7 @@ import {
   previewWay,
   troubleById,
 } from "../src/trouble.ts";
-import { meshesLeft, type TakeEvery, takeBackOffers, takeWay } from "../src/trouble-run.ts";
+import { meshesLeft, takeBackOffers, takeWay } from "../src/trouble-run.ts";
 
 const ROADS = "Roads.esp";
 const CITY = "City.esp";
@@ -234,39 +234,19 @@ test("a mod's broken paths are those its plugin wins in the cells of its places"
 });
 
 /**
- * What the window's `takeEverySuggestion` does with an api that knows
- * nothing of the game: the same rule (`takeSuggestions`), the side to keep
- * given, no ties and nowhere that characters walk.
+ * An api for a game with no ties and nowhere that characters walk: the
+ * window's own `takeEverySuggestion` runs against it, not a copy of its rule.
  */
-const takeEvery: TakeEvery = async (_api, input) =>
-  takeSuggestions({
-    choices: input.choices,
-    places: input.clusters.map((cluster) => {
-      const parts = partsOfPlace(cluster, undefined);
-      return {
-        key: cluster.key,
-        plugins: cluster.plugins,
-        spots: cluster.spots.map(({ key, item }) => ({ key, spot: item.spot })),
-        keep: input.keep(cluster),
-        parts: [parts[0].map((each) => each.id), parts[1].map((each) => each.id)],
-        facts: { tie: () => undefined, hideable: () => undefined, walked: () => false },
-      };
-    }),
-  });
-
-/** An api that knows nothing of the game: no ties, nowhere that characters walk. */
-const silentApi = new Proxy(
-  {},
-  {
-    get: () => () => Promise.reject(new Error("not known")),
-  },
-) as unknown as Api;
+const quietApi = {
+  objectAnchors: async () => [],
+  hiddenWalkways: async () => ({ walkways: [] }),
+} as unknown as Api;
 
 test("trimming hides the mod's objects and decides its spots, as Take suggestions does", async () => {
   const cluster = place([ROADS, CITY], [[1, 2], [10]], { open: 2 });
   const places = placesOfMod([cluster], "lux", modOf);
   const done = await takeWay(
-    silentApi,
+    quietApi,
     {
       way: "trim",
       report,
@@ -275,7 +255,7 @@ test("trimming hides the mod's objects and decides its spots, as Take suggestion
       choices: {},
       survey: new Map(),
     },
-    takeEvery,
+    takeEverySuggestion,
   );
   assert.equal(done.result.taken.length, 1);
   assert.equal(done.result.taken[0]?.loser, ROADS);
@@ -291,7 +271,7 @@ test("letting win hides the other side and keeps what was decided by hand", asyn
   const cluster = place([ROADS, CITY], [[1], [10, 11]], { open: 1 });
   const places = placesOfMod([cluster], "lux", modOf);
   const done = await takeWay(
-    silentApi,
+    quietApi,
     {
       way: "win",
       report,
@@ -300,7 +280,7 @@ test("letting win hides the other side and keeps what was decided by hand", asyn
       choices: { [`object:${CITY}|11`]: null },
       survey: new Map(),
     },
-    takeEvery,
+    takeEverySuggestion,
   );
   assert.equal(done.choices[`object:${CITY}|10`], CITY);
   // Shown again by hand: left as the user made it.
@@ -376,7 +356,7 @@ test("trimming reports the broken meshes no safe repair covered", async () => {
       choices: {},
       survey: new Map(),
     },
-    takeEvery,
+    takeEverySuggestion,
   );
   assert.equal(done.paths.length, 1);
   assert.equal(done.pathsLeft, 1);
