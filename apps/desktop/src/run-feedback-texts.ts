@@ -12,6 +12,8 @@ export interface RunFeedbackTexts extends PhaseWords {
   stop: string;
   /** The tooltip of the stop button. */
   stopHint: string;
+  /** The tooltip of the stop button while the patch is written, which cannot be interrupted. */
+  stopLast: string;
   stopSure: string;
   stopYes: string;
   stopNo: string;
@@ -51,6 +53,7 @@ const en: RunFeedbackTexts = {
   closeKeepsRunning: "Runs on in the background",
   closeResult: "Close",
   stop: "Stop",
+  stopLast: "The patch is being written and installed; this last step cannot be stopped.",
   stopHint:
     "Ends the run after the step it is in. What is already done stays and can be taken back.",
   stopSure: "Stop now? What was already handed to Vortex stays until you take the run back.",
@@ -90,6 +93,8 @@ const de: RunFeedbackTexts = {
   closeKeepsRunning: "Läuft im Hintergrund weiter",
   closeResult: "Schließen",
   stop: "Anhalten",
+  stopLast:
+    "Der Patch wird geschrieben und installiert; dieser letzte Schritt lässt sich nicht anhalten.",
   stopHint:
     "Beendet den Lauf nach dem Schritt, in dem er ist. Was schon getan ist, bleibt und lässt sich zurücknehmen.",
   stopSure:

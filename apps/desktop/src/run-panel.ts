@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { Tile } from "./overview-tiles";
-import { NO_RUN, type RunEvent, type RunLifecycle, reduceRun } from "./run-lifecycle";
+import type { Tile } from "./overview-tiles.ts";
+import { isWorking, NO_RUN, type RunEvent, type RunLifecycle, reduceRun } from "./run-lifecycle.ts";
 
 /**
  * The run and its panel, kept outside the pages: the panel opens over the
@@ -37,8 +37,21 @@ export const runPanel = {
     const next = reduceRun(state, event);
     publish({ ...next, tile: next.phase === "idle" && !next.open ? null : state.tile });
   },
-  /** Opens the panel on a tile that is about to ask, before any run. */
-  ask: (tile: Tile) => publish({ ...state, tile, open: true }),
+  /**
+   * Begins a run, from a tile's panel or from Step by step; a run that works
+   * is never replaced, and a stale origin never carries over to the next run.
+   */
+  begin: (fromTile: boolean) => {
+    const next = reduceRun(state, { type: "begin" });
+    if (next !== state) {
+      publish({ ...next, tile: fromTile ? state.tile : null });
+    }
+  },
+  /** Opens the panel on a tile that is about to ask, before any run; an old result is dropped. */
+  ask: (tile: Tile) =>
+    publish(
+      isWorking(state.phase) ? { ...state, tile, open: true } : { ...NO_RUN, tile, open: true },
+    ),
 };
 
 /** Reads the panel from a component. */

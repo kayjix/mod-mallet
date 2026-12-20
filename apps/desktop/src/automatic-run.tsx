@@ -105,8 +105,6 @@ interface Progress {
   error: string | null;
   /** What the read-back of the written patch proved, once it was read. */
   proofs: { proven: number; total: number } | null;
-  /** How far the places have been looked at, while they are. */
-  taking: { done: number; total: number; rules: boolean } | null;
   /** What the step that works does now, and how far (overview-and-tasks R1). */
   phase: RunPhaseInfo | null;
   /** Whether the user stopped the run, which ended after the step it was in. */
@@ -133,7 +131,6 @@ const fresh = (): Progress => ({
   failed: 0,
   error: null,
   proofs: null,
-  taking: null,
   phase: null,
   stopped: false,
 });
@@ -183,6 +180,7 @@ export function AutomaticRun({
   start,
   scope = "all",
   onStarted,
+  fromTile = false,
   onGuided,
 }: {
   report: RenderedReport;
@@ -192,6 +190,8 @@ export function AutomaticRun({
   scope?: AutoScope;
   /** Called once the run began, so that it does not start again. */
   onStarted: () => void;
+  /** Whether the run was started from a tile of the overview rather than from Step by step. */
+  fromTile?: boolean;
   /** Goes on in Guided, for what the run left. */
   onGuided: () => void;
 }) {
@@ -384,12 +384,13 @@ export function AutomaticRun({
       setUndone(s.noPatchToRun);
       return;
     }
-    runPanel.dispatch({ type: "begin" });
+    runPanel.begin(fromTile);
     const bookBefore = book;
     const beforeDecisions = { ...patch.decisions };
     const requests: RunRequest[] = [];
     let ruleLog: RunRule[] = [];
     let failed = 0;
+    let stoppedByUser = false;
     const runId = `run-${Date.now().toString(36)}`;
     // Set when the run is over: a forecast that finishes later is still kept
     // for its run, but no longer touches the screen of a run that has ended.
@@ -725,11 +726,9 @@ export function AutomaticRun({
           onProgress: (finished, total, rules) =>
             update((before) => ({
               ...before,
-              taking: { done: finished, total, rules },
               phase: advance(before.phase, rules ? "rules" : "places", Date.now(), finished, total),
             })),
         });
-        update((before) => ({ ...before, taking: null }));
         current.setPatchChoices(done.choices);
         await settle();
         update((before) => ({ ...before, placesLeft: done.left }));
@@ -816,6 +815,7 @@ export function AutomaticRun({
       }
     } catch (error: unknown) {
       const stopped = error instanceof StoppedByUser;
+      stoppedByUser = stopped;
       crashed = stopped ? null : error instanceof Error ? error.message : String(error);
       update((before) => ({
         ...before,
@@ -864,7 +864,7 @@ export function AutomaticRun({
       update((before) => ({ ...before, phase: null }));
       session0.run?.setActive(false);
       setRunning(false);
-      runPanel.dispatch({ type: "end" });
+      runPanel.dispatch({ type: "end", stopped: stoppedByUser });
     }
   };
 
@@ -992,7 +992,12 @@ export function AutomaticRun({
               </button>
             </>
           ) : (
-            <button type="button" title={feedback.stopHint} onClick={stop}>
+            <button
+              type="button"
+              disabled={progress?.states.patch === "running"}
+              title={progress?.states.patch === "running" ? feedback.stopLast : feedback.stopHint}
+              onClick={stop}
+            >
               {feedback.stop}
             </button>
           )}

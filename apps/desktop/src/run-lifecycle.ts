@@ -29,7 +29,7 @@ export type RunEvent =
   | { type: "close" }
   | { type: "open" }
   | { type: "stop" }
-  | { type: "end" }
+  | { type: "end"; stopped?: boolean }
   | { type: "forget" };
 
 /** A run that has not begun, with no panel. */
@@ -58,16 +58,25 @@ export function reduceRun(state: RunLifecycle, event: RunEvent): RunLifecycle {
       return state.phase === "running" ? { ...state, phase: "stopping" } : state;
     case "end":
       return isWorking(state.phase)
-        ? { ...state, phase: state.phase === "stopping" ? "stopped" : "finished" }
+        ? // Stopped only where a step really was left out: a stop that came in
+          // the last step, which cannot be interrupted, ends as finished.
+          { ...state, phase: event.stopped === true ? "stopped" : "finished" }
         : state;
     case "forget":
       return isWorking(state.phase) ? state : { ...NO_RUN };
   }
 }
 
-/** What a click on a tile (or a step) does: ask first, or show the run that is there. */
-export function tileClickAction(phase: RunPhase): "ask" | "show" {
-  return phase === "idle" ? "ask" : "show";
+/**
+ * What a click on a tile (or a step) does: ask first, or show the run that is
+ * there. A result of Step by step is shown on that page and has no panel to
+ * close, so it never blocks a tile.
+ */
+export function tileClickAction(phase: RunPhase, fromTile: boolean): "ask" | "show" {
+  if (phase === "idle") {
+    return "ask";
+  }
+  return isWorking(phase) || fromTile ? "show" : "ask";
 }
 
 /** Whether stopping needs a question first: only where something was already written. */

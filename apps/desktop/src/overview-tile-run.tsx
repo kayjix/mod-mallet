@@ -72,6 +72,7 @@ export function TileRunSheet({
           start={asked}
           scope={scope}
           onStarted={() => {}}
+          fromTile
           onGuided={onClose}
         />
       )}

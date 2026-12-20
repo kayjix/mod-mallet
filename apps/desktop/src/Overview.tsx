@@ -98,7 +98,7 @@ export function Overview({
   const run = useRunPanel();
   const fixing = run.open ? run.tile : null;
   const fixNow = (tile: Tile) => {
-    if (tileClickAction(run.phase) === "show") {
+    if (tileClickAction(run.phase, run.tile !== null) === "show") {
       // The run that is there: its panel, or Step by step where it was started.
       if (run.tile === null) {
         onOpen("review");

@@ -26,7 +26,10 @@ test("R2 closing the panel never stops a run that works", () => {
 test("R2 only an explicit stop ends a run early, after the step it is in", () => {
   const stopping = after({ type: "begin" }, { type: "stop" });
   assert.equal(stopping.phase, "stopping");
-  assert.equal(after({ type: "begin" }, { type: "stop" }, { type: "end" }).phase, "stopped");
+  assert.equal(
+    after({ type: "begin" }, { type: "stop" }, { type: "end", stopped: true }).phase,
+    "stopped",
+  );
   assert.equal(after({ type: "begin" }, { type: "end" }).phase, "finished");
   // Nothing to stop when nothing runs.
   assert.equal(after({ type: "stop" }).phase, "idle");
@@ -43,9 +46,9 @@ test("R2 stopping asks first only where something was already written", () => {
 });
 
 test("R3 a tile or step shows the run that works and asks only where none is", () => {
-  assert.equal(tileClickAction("idle"), "ask");
+  assert.equal(tileClickAction("idle", false), "ask");
   for (const phase of ["running", "stopping", "finished", "stopped"] as const) {
-    assert.equal(tileClickAction(phase), "show");
+    assert.equal(tileClickAction(phase, true), "show");
   }
 });
 
@@ -94,4 +97,41 @@ test("R2 the running sign shows while a run works out of sight, and only then", 
     showsRunningSign(after({ type: "begin" }, { type: "end" }), { fromTile: true }, "mods"),
     false,
   );
+});
+
+test("R3 a result of Step by step never blocks a tile, a result of a tile is shown", () => {
+  assert.equal(tileClickAction("finished", false), "ask");
+  assert.equal(tileClickAction("stopped", false), "ask");
+  assert.equal(tileClickAction("finished", true), "show");
+  assert.equal(tileClickAction("running", false), "show");
+});
+
+test("R2 a stop that came in the last step ends as finished, not stopped", () => {
+  assert.equal(after({ type: "begin" }, { type: "stop" }, { type: "end" }).phase, "finished");
+  assert.equal(
+    after({ type: "begin" }, { type: "stop" }, { type: "end", stopped: true }).phase,
+    "stopped",
+  );
+});
+
+test("R3 the store: a Step by step run ends and a tile asks again, an old origin never carries over", async () => {
+  const { runPanel } = await import("../src/run-panel.ts");
+  const tile = "paths" as never;
+  runPanel.begin(false);
+  assert.equal(runPanel.get().tile, null);
+  runPanel.dispatch({ type: "end" });
+  assert.equal(runPanel.get().phase, "finished");
+  assert.equal(tileClickAction(runPanel.get().phase, runPanel.get().tile !== null), "ask");
+  // A tile asks, runs, finishes and is left open; a later Step by step run is no tile's.
+  runPanel.ask(tile);
+  assert.equal(runPanel.get().phase, "idle");
+  runPanel.begin(true);
+  assert.equal(runPanel.get().tile, tile);
+  runPanel.dispatch({ type: "end" });
+  assert.equal(tileClickAction(runPanel.get().phase, runPanel.get().tile !== null), "show");
+  runPanel.begin(false);
+  assert.equal(runPanel.get().tile, null);
+  assert.equal(runPanel.get().phase, "running");
+  runPanel.dispatch({ type: "end" });
+  runPanel.dispatch({ type: "forget" });
 });
