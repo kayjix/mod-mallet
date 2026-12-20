@@ -39,8 +39,10 @@ export interface LaidAfterMove {
   area: RelayArea;
   /** The engine's answer; null where it could not be asked. */
   found: PathBuildCheck | null;
-  /** Whether the result is rated good with nothing lost: what is taken by itself. */
+  /** Whether the result is rated good with nothing lost: what is taken by itself. Never where the points are incomplete. */
   good: boolean;
+  /** Whether the conflicts' points could not all be read: the region may lack places, so nothing is taken by itself. */
+  incomplete: boolean;
   /** How many places that went along there are, and how many characters do not reach; null where not told. */
   reach: { total: number; lost: number } | null;
 }
@@ -77,11 +79,15 @@ export async function layAfterMove(args: {
 }): Promise<LaidAfterMove | null> {
   const { api, place, centre, parts, asked } = args;
   const location = relayLocation(place, centre);
+  let incomplete = false;
   const lists = await Promise.all(
     groupPoints(parts, centre).map((around) =>
       api
         .relayConflictPoints(location, args.conflicts, args.stacks, around)
-        .catch((): [number, number][] => []),
+        .catch((): [number, number][] => {
+          incomplete = true;
+          return [];
+        }),
     ),
   );
   if (args.stale()) {
@@ -97,9 +103,9 @@ export async function layAfterMove(args: {
   const build = relayBuild(area, args.world);
   const found = await api.pathBuild(build);
   if (args.stale() || found === null || found.refusal != null) {
-    return args.stale() ? null : { area, found, good: false, reach: null };
+    return args.stale() ? null : { area, found, good: false, incomplete, reach: null };
   }
-  const good = takenByItself(found);
+  const good = !incomplete && takenByItself(found);
   let reach: LaidAfterMove["reach"] = null;
   if (asked.length > 0) {
     const answer = await api.spotsReachRelaid(place, build, asked).catch(() => null);
@@ -107,5 +113,5 @@ export async function layAfterMove(args: {
       reach = reachSummary(answer.spots);
     }
   }
-  return args.stale() ? null : { area, found, good, reach };
+  return args.stale() ? null : { area, found, good, incomplete, reach };
 }

@@ -213,3 +213,18 @@ test("an item put aside does not come back when it gets smaller", () => {
   assert.deepEqual(kinds(smaller), ["paths"]);
   assert.deepEqual(shownOf(smaller, asideNow), []);
 });
+
+test("a second patch that falls behind makes a put-aside item bigger", () => {
+  const second = patch({ id: "p2", name: "Second Patch" });
+  const behind = (missingOf: Record<string, number>) =>
+    openItemsOf(
+      input({
+        book: bookOf(patch(), second),
+        installedObjects: (each) => ((missingOf[each.id] ?? 0) === 0 ? [crate, barrel] : [crate]),
+      }),
+    )[0];
+  const one = behind({ p1: 1 });
+  const both = behind({ p1: 1, p2: 1 });
+  assert.ok(one !== undefined && both !== undefined);
+  assert.ok(sizeOf(both) > sizeOf(one));
+});

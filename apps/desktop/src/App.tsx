@@ -205,15 +205,11 @@ export default function App({ api, startLang }: AppProps) {
   const [storedBook, setStoredBook] = useState<PatchBook | null | undefined>(undefined);
   const [storedChoices, setStoredChoices] = useState<PatchChoices | null | undefined>(undefined);
   useEffect(() => {
-    api
-      .patchBook()
-      .then(setStoredBook)
-      .catch(() => setStoredBook(null));
-    api
-      .patchChoices()
-      .then(setStoredChoices)
-      .catch(() => setStoredChoices(null));
-  }, [api]);
+    // A failed read leaves them unread: a book made from nothing would
+    // overwrite the stored one when it is saved.
+    api.patchBook().then(setStoredBook).catch(setFailure("load"));
+    api.patchChoices().then(setStoredChoices).catch(setFailure("load"));
+  }, [api, setFailure]);
   // Saving waits until the patches rest a moment, and saves go out one
   // after the other, so that the last change is the one kept.
   const saveTimer = useRef<number | undefined>(undefined);
@@ -296,11 +292,8 @@ export default function App({ api, startLang }: AppProps) {
   // and leave the old place, so that they do not come back from there.
   const [legacyDuels, setLegacyDuels] = useState<Record<string, number> | null>(null);
   useEffect(() => {
-    api
-      .decisions()
-      .then(setLegacyDuels)
-      .catch(() => setLegacyDuels({}));
-  }, [api]);
+    api.decisions().then(setLegacyDuels).catch(setFailure("load"));
+  }, [api, setFailure]);
   useEffect(() => {
     if (book === null || legacyDuels === null || Object.keys(legacyDuels).length === 0) {
       return;
@@ -313,8 +306,8 @@ export default function App({ api, startLang }: AppProps) {
         (before, id) => before.then(() => api.setDecision(id, null)),
         Promise.resolve(),
       )
-      .catch(() => {});
-  }, [api, book, legacyDuels, setBook]);
+      .catch(setFailure("save"));
+  }, [api, book, legacyDuels, setBook, setFailure]);
   // A file choice of a duel goes into the patch being edited (ADR 0070).
   const decide = useCallback(
     (id: string, side: number | null) => {
@@ -328,11 +321,8 @@ export default function App({ api, startLang }: AppProps) {
   );
   const [ranking, setRankingList] = useState<string[]>([]);
   useEffect(() => {
-    api
-      .ranking()
-      .then(setRankingList)
-      .catch(() => {});
-  }, [api]);
+    api.ranking().then(setRankingList).catch(setFailure("load"));
+  }, [api, setFailure]);
   const setRanking = useCallback(
     (next: string[]) => {
       setRankingList(next);
@@ -440,7 +430,7 @@ export default function App({ api, startLang }: AppProps) {
     api
       .ignored()
       .then(unlessOutdated((ids: string[]) => setIgnoredList(new Set(ids))))
-      .catch(() => {});
+      .catch(setFailure("load"));
     return () => {
       outdated = true;
     };
@@ -481,10 +471,13 @@ export default function App({ api, startLang }: AppProps) {
       setFailureOf(null);
       try {
         let next: RenderedReport;
+        // Whether only parts were read again: after a failed re-check the whole setup is.
+        let partial = step.kind === "recheck";
         if (step.kind === "recheck") {
           try {
             next = await api.recheck(step.parts, lang);
           } catch {
+            partial = false;
             // Nothing to build on in this run, or something could not be
             // read: the whole setup it is.
             setUpdating(false);
@@ -494,13 +487,13 @@ export default function App({ api, startLang }: AppProps) {
           next = await api.scan(lang);
         }
         const ids = next.findings.map((rendered) => rendered.finding.id);
-        if (step.kind === "recheck" && shown.current !== null) {
+        if (partial && shown.current !== null) {
           // What it read again does not change what was measured of the places.
           measuredPlaces.carry(shown.current, next);
         } else {
           await seedMeasured(api, next);
         }
-        if (step.kind === "recheck") {
+        if (partial) {
           const changes = findingChanges(shownIds.current, ids);
           setFreshFindings(changes.added);
           setUpdated({ added: changes.added.size, gone: changes.gone.size });
@@ -601,8 +594,8 @@ export default function App({ api, startLang }: AppProps) {
           setChangePending(true);
         }
       })
-      .catch(() => {});
-  }, [api, watching, recheckMode, report, scan]);
+      .catch(setFailure("load"));
+  }, [api, watching, recheckMode, report, scan, setFailure]);
 
   const confirmPlaces = async (named: NamedPlaces, manager: string | null) => {
     try {
@@ -780,12 +773,12 @@ export default function App({ api, startLang }: AppProps) {
             .savePatchReport(
               reportFile(now.report, now.ignored, now.patchChoices ?? {}, game, now.lang),
             )
-            .catch(() => {});
+            .catch(setFailure("save"));
         }
         return written;
       },
     }),
-    [api, game],
+    [api, game, setFailure],
   );
   // Every broken place between mods is checked in full in the background
   // after each scan, so that the page of paths and Step by step know which

@@ -602,3 +602,31 @@ test("a duel whose files are identical is not picked when no side wins now", asy
     [1],
   );
 });
+
+test("an answer that is neither both nor a named mod makes no pair rule", async () => {
+  const api = {} as never;
+  const group = {
+    key: "Lux Via|JK's Whiterun|inside",
+    mods: ["Lux Via", "JK's Whiterun"],
+    area: { key: "inside", near: null, world: null },
+    places: [],
+    passages: 0,
+    spots: 0,
+  };
+  const question = { id: "pair:odd", kind: "pair", group } as unknown as AutoQuestion;
+  const run = (answer: string) =>
+    applyAnswers(api, {
+      report: { loadOrder: [], mods: [] } as unknown as RenderedReport,
+      questions: [question],
+      answers: { [question.id]: answer },
+      choices: {},
+      clusters: [],
+      survey: new Map(),
+      takeEvery: (() => Promise.reject(new Error("unused"))) as never,
+    });
+  assert.equal((await run("nonsense")).rules.length, 0);
+  assert.equal((await run("prefer:")).rules.length, 0);
+  assert.equal((await run("later")).rules.length, 0);
+  assert.equal((await run("both")).rules.length, 1);
+  assert.equal((await run("prefer:Lux Via")).rules[0]?.prefer, "Lux Via");
+});

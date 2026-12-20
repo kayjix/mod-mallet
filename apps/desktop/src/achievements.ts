@@ -247,9 +247,10 @@ export const LOADING_GRACE_MS = 1500;
 
 /**
  * Whether the choices of a patch changed because the user decided something.
- * The very first decision in an empty patch counts, but a patch that was
- * switched to, choices that load in with a new scan, and choices that fill
- * in right after a report appeared do not.
+ * Any change of a patch that already holds choices counts, and so does the
+ * very first decision in an empty patch. A patch that was switched to does
+ * not, and neither do choices that fill an empty patch with a new scan or
+ * right after a report appeared: those are taken for loading in.
  */
 export function decisionMade(
   before: DecisionLook | null,

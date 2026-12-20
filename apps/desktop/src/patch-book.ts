@@ -248,7 +248,8 @@ export function conflictsOf(book: PatchBook, pairs: Pair[]): PatchConflict[] {
 /** The decisions of a patch that are about a duel's file choice. */
 export function duelsOf(decisions: PatchChoices): { id: string; side: number }[] {
   return Object.entries(decisions).flatMap(([key, value]) => {
-    const side = Number(value);
+    // `Number(null)` is 0: no choice is not a win for the first side.
+    const side = value === null || value === "" ? Number.NaN : Number(value);
     return key.startsWith(DUEL) && Number.isInteger(side)
       ? [{ id: key.slice(DUEL.length), side }]
       : [];

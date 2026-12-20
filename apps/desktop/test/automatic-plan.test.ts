@@ -56,7 +56,7 @@ test("what the user already did, or the game already does, is carried out", () =
   // Others build on the plugin: the user decides.
   assert.deepEqual(
     left.map((item) => [item.id, item.why]),
-    [["c", "dependents"]],
+    [["c", "several-plugins"]],
   );
 });
 

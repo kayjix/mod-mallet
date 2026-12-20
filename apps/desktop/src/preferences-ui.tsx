@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
 import { tallyOf } from "./action-outcomes";
+import { errorText } from "./action-run";
 import { activePatch } from "./book";
 import { chosenFiles, rankedSide, resolveDuel } from "./Duels";
 import { chooseDuel } from "./decisions";
@@ -51,6 +52,8 @@ export interface Batch {
   keys: string[];
   decided: number;
   walked: number;
+  /** Spots left open because whether characters walk there could not be checked. */
+  unchecked: number;
   failed: number;
   stopped: string | null;
   /** Whether it was taken back. */
@@ -61,6 +64,8 @@ export interface Batch {
 export interface Preferences {
   /** What the user said; nothing until read. */
   kept: PatchPreferences;
+  /** Why the stored preferences are not read or kept (nothing is saved then), or null. */
+  problem: string | null;
   learned: Learned[];
   rules: Rule[];
   /** The preferences worth offering now, strongest first. */
@@ -145,18 +150,32 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
   const { api, game, book, decided, ranking, setPatchChoices } = session;
   const p = usePreferenceTexts();
   const [kept, setKept] = useState<PatchPreferences>(NO_PREFERENCES);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Whether the stored preferences were read: until they were, nothing is
+  // saved, or the empty state would overwrite what the user said.
+  const readRef = useRef(false);
+  const [read, setRead] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again for every game.
   useEffect(() => {
     let outdated = false;
+    readRef.current = false;
+    setRead(false);
     setKept(NO_PREFERENCES);
+    setProblem(null);
     api
       .preferences()
       .then((found) => {
         if (!outdated) {
+          readRef.current = true;
+          setRead(true);
           setKept(found ?? NO_PREFERENCES);
         }
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (!outdated) {
+          setProblem(errorText(error));
+        }
+      });
     return () => {
       outdated = true;
     };
@@ -165,9 +184,15 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
   keptRef.current = kept;
   const save = useCallback(
     (next: PatchPreferences) => {
+      if (!readRef.current) {
+        return;
+      }
       keptRef.current = next;
       setKept(next);
-      api.setPreferences(next).catch(() => {});
+      api.setPreferences(next).then(
+        () => setProblem(null),
+        (error: unknown) => setProblem(errorText(error)),
+      );
     },
     [api],
   );
@@ -206,8 +231,9 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
     [decided],
   );
   const offers = useMemo(
-    () => offersOf(learned, kept, rules, conflicts, open),
-    [learned, kept, rules, conflicts, open],
+    // Nothing is offered while the stored preferences are unread: applying saves them.
+    () => (read ? offersOf(learned, kept, rules, conflicts, open) : []),
+    [read, learned, kept, rules, conflicts, open],
   );
 
   const preferred = useCallback(
@@ -225,7 +251,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
     [report],
   );
 
-  const apply = useCallback(
+  const applyItems = useCallback(
     async (rule: Rule, items: PlanItem[]) => {
       const before = choicesRef.current;
       let next = before;
@@ -234,6 +260,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
       const spots = items.filter((item) => item.conflict.type === "spot");
       const taken: PlanItem[] = [];
       let walked = 0;
+      let unchecked = 0;
       setProgress({ done: 0, total: items.length });
       for (const [index, item] of spots.entries()) {
         if (item.conflict.type !== "spot" || item.plugin === null) {
@@ -248,6 +275,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
         const place = spot.location.type === "interior" ? spot.location.cell : spot.location.world;
         const centre: [number, number] | null =
           inside || spot.position == null ? null : [spot.position[0], spot.position[1]];
+        // A failed check is not "nobody walks there": the spot stays open.
         const paths =
           losing.length === 0
             ? new Map<string, number>()
@@ -256,8 +284,10 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
                 place,
                 centre,
                 losing.map((part) => ({ id: part.object, position: spot.position })),
-              ).catch(() => new Map<string, number>());
-        if (paths.size > 0) {
+              ).catch(() => null);
+        if (paths === null) {
+          unchecked += 1;
+        } else if (paths.size > 0) {
           walked += 1;
         } else {
           taken.push(item);
@@ -328,12 +358,28 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
         keys,
         decided: taken.length + decidedDuels,
         walked,
+        unchecked,
         failed,
         stopped,
         undone: false,
       });
     },
     [api, session, findings, learned, save, setPatchChoices],
+  );
+  const apply = useCallback(
+    async (rule: Rule, items: PlanItem[]) => {
+      if (!readRef.current) {
+        return;
+      }
+      try {
+        await applyItems(rule, items);
+      } catch (error: unknown) {
+        setProblem(errorText(error));
+      } finally {
+        setProgress(null);
+      }
+    },
+    [applyItems],
   );
 
   const undo = useCallback(() => {
@@ -346,13 +392,19 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
     for (const key of batch.keys) {
       delete applied[key];
     }
-    save({ ...now, applied });
+    // The rule is offered again: its answer "applied" was of this batch.
+    const answers = { ...(now.answers ?? {}) };
+    if (answers[batch.rule]?.answer === "applied") {
+      delete answers[batch.rule];
+    }
+    save({ ...now, applied, answers });
     setBatch({ ...batch, undone: true });
   }, [batch, save, setPatchChoices]);
 
   const value = useMemo<Preferences>(
     () => ({
       kept,
+      problem,
       learned,
       rules,
       offers,
@@ -401,6 +453,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
     }),
     [
       kept,
+      problem,
       learned,
       rules,
       offers,

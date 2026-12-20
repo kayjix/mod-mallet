@@ -140,7 +140,13 @@ function patchItem(input: OpenInput): OpenItem | null {
     }
   }
   const first = found[0];
-  return first === undefined ? null : { ...first, patches: found.length };
+  if (first === undefined) {
+    return null;
+  }
+  // The first names the item; every patch counts in its size, so that a put-aside
+  // item comes back when another patch falls behind.
+  const missing = found.reduce((sum, each) => sum + each.missing, 0);
+  return { ...first, patches: found.length, missing };
 }
 
 /** Everything open, the most pressing first: lost paths, then patches, then a rescan. */

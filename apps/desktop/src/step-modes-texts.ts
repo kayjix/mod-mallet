@@ -65,6 +65,7 @@ export interface StepModesTexts {
   stepSkipped: string;
   stepLeft: string;
   patchNotInstalled: string;
+  patchFailed: (name: string) => string;
   waitingForVortex: string;
   noLink: string;
   noSwapper: string;
@@ -88,6 +89,7 @@ export interface StepModesTexts {
   undoRun: string;
   undoRunHint: string;
   undone: (kept: number, without: number) => string;
+  undoNotBack: (count: number) => string;
   writeAgainAfterUndo: string;
   lastRun: (when: string) => string;
   failed: (count: number) => string;
@@ -186,6 +188,8 @@ const en: StepModesTexts = {
   stepLeft: "left for you",
   patchNotInstalled:
     "The patch was not installed: Mod Mallet is not connected to Vortex, or Base Object Swapper is missing. Install it by hand on the patch page.",
+  patchFailed: (name) =>
+    `“${name}” was not installed: Vortex did not take the request. Install it by hand on the patch page.`,
   waitingForVortex: "Waiting for Vortex and the next scan…",
   noLink:
     "Mod Mallet is not connected to Vortex (the link is not running in the version this Mod Mallet needs). The run decides only what goes into the patch and lists the rest.",
@@ -219,7 +223,7 @@ const en: StepModesTexts = {
     blocker: "The game or its tools must be updated first",
     installer: "Vortex's installer asks you",
     "whole-mod": "Keep or remove a whole mod: your call",
-    dependents: "Other plugins build on it",
+    "several-plugins": "Switching it off takes several plugins with it",
     "no-link": "Vortex is to be asked, and the link is not running",
     taste: "Both mods look good: a matter of taste",
     "by-page": "Look at it on its page",
@@ -234,6 +238,10 @@ const en: StepModesTexts = {
     `The run was taken back.${kept > 0 ? ` ${kept} decisions you changed since were kept.` : ""}${
       without > 0 ? ` ${without} requests have no way back (a sort, a deployment).` : ""
     }`,
+  undoNotBack: (count) =>
+    count === 1
+      ? "1 request could not be taken back and is still in place."
+      : `${count} requests could not be taken back and are still in place.`,
   writeAgainAfterUndo:
     "The patch in the game still has the run's decisions: write it again on the patch page.",
   lastRun: (when) => `Last automatic run: ${when}`,
@@ -337,6 +345,8 @@ const de: StepModesTexts = {
   stepLeft: "bleibt für dich",
   patchNotInstalled:
     "Der Patch wurde nicht installiert: Mod Mallet ist nicht mit Vortex verbunden, oder Base Object Swapper fehlt. Installiere ihn von Hand auf der Patch-Seite.",
+  patchFailed: (name) =>
+    `„${name}“ wurde nicht installiert: Vortex hat die Anfrage nicht angenommen. Installiere ihn von Hand auf der Patch-Seite.`,
   waitingForVortex: "Warte auf Vortex und die nächste Prüfung…",
   noLink:
     "Mod Mallet ist nicht mit Vortex verbunden (die Verbindung läuft nicht in der Fassung, die dieses Mod Mallet braucht). Der Lauf entscheidet nur, was in den Patch kommt, und listet den Rest auf.",
@@ -373,7 +383,7 @@ const de: StepModesTexts = {
     blocker: "Das Spiel oder seine Werkzeuge müssen zuerst aktualisiert werden",
     installer: "Der Installer von Vortex fragt dich",
     "whole-mod": "Eine ganze Mod behalten oder entfernen: deine Wahl",
-    dependents: "Andere Plugins bauen darauf auf",
+    "several-plugins": "Ausschalten nimmt mehrere Plugins mit",
     "no-link": "Vortex muss gebeten werden, und die Verbindung läuft nicht",
     taste: "Beide Mods sehen gut aus: Geschmackssache",
     "by-page": "Sieh es dir auf seiner Seite an",
@@ -392,6 +402,10 @@ const de: StepModesTexts = {
         ? ` ${without} Anfragen lassen sich nicht zurücknehmen (ein Sortieren, ein Bereitstellen).`
         : ""
     }`,
+  undoNotBack: (count) =>
+    count === 1
+      ? "1 Anfrage konnte nicht zurückgenommen werden und gilt weiter."
+      : `${count} Anfragen konnten nicht zurückgenommen werden und gelten weiter.`,
   writeAgainAfterUndo:
     "Der Patch im Spiel enthält noch die Entscheidungen des Laufs: schreib ihn auf der Patch-Seite neu.",
   lastRun: (when) => `Letzter automatischer Lauf: ${when}`,

@@ -126,6 +126,9 @@ const PATH_KINDS = new Set([
   "navmeshes.door-cut-off",
 ]);
 
+/** The statuses of a request the mod manager took. */
+const HANDED_ON: readonly string[] = ["installing", "started", "applied"];
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** How long the forecast waits in the background for the check of the paths before it goes without it. */
@@ -790,14 +793,27 @@ export function AutomaticRun({
       }
       return [action];
     });
+    // What could not be asked at all (its mod is not found any more) or was
+    // not taken by the mod manager is still in place.
+    let notBack = actions.length - resolved.length;
     if (resolved.length > 0) {
-      await current.api.runActions(resolved, false, current.lang).catch(() => []);
+      const outcomes = await current.api
+        .runActions(resolved, false, current.lang)
+        .catch(() => null);
+      notBack += resolved.filter(
+        (_, at) =>
+          outcomes === null || !HANDED_ON.includes(outcomes[at]?.outcome.status ?? "failed"),
+      ).length;
       current.rescan();
     }
     const installed = (journal.requests ?? []).some(
       (request) => request.action.type === "hide-objects",
     );
-    setUndone(`${s.undone(kept, without)}${installed ? ` ${s.writeAgainAfterUndo}` : ""}`);
+    setUndone(
+      `${s.undone(kept, without)}${notBack > 0 ? ` ${s.undoNotBack(notBack)}` : ""}${
+        installed ? ` ${s.writeAgainAfterUndo}` : ""
+      }`,
+    );
     // The result is no longer in effect: it is not shown as if it were.
     setProgress(null);
   };
@@ -1198,8 +1214,9 @@ async function installPatch({
     request.undo = undo;
   }
   keep(request);
-  if (!["installing", "started", "applied"].includes(status)) {
-    mark("patch", "done", ...lines);
+  if (!HANDED_ON.includes(status)) {
+    // Vortex did not take the install: the patch is not in the game, so it is not said written.
+    mark("patch", "left", s.patchFailed(patch.name));
     return;
   }
   await waitForScan();

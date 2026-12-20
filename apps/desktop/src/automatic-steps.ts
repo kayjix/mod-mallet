@@ -13,6 +13,7 @@ import { pairAreas } from "./pair-areas.ts";
 import { hitsOf } from "./pair-rules.ts";
 import { applyPairRules } from "./pair-rules-run.ts";
 import type { PatchChoices } from "./patch.ts";
+import { mayKeepWithoutAsking } from "./restores.ts";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
 import type { TakeResult } from "./take-suggestions.ts";
@@ -92,6 +93,10 @@ export async function decidePlaces(
   const gameVersion = automaticHooks.gameVersion;
   if (gameVersion !== undefined) {
     for (const place of result.taken) {
+      // The game's version is never brought back without the user (ADR 0117).
+      if (!mayKeepWithoutAsking(place.keep)) {
+        continue;
+      }
       const passage = clusters.find((cluster) => cluster.key === place.key)?.passage?.passage;
       if (passage !== undefined) {
         const back = gameVersion(passage, place.keep);

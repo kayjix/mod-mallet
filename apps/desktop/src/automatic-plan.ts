@@ -104,8 +104,8 @@ export type LeftWhy =
   | "installer"
   /** About a whole mod: keeping or removing it is the user's call. */
   | "whole-mod"
-  /** Other plugins build on it, which would go too. */
-  | "dependents"
+  /** Switching it off would take several plugins with it. */
+  | "several-plugins"
   /** Two mods both make it look good: a matter of taste. */
   | "taste"
   /** Vortex is to be asked, and it cannot be: the link is not running. */
@@ -229,7 +229,9 @@ export function findingsPlan(
       } else if (action?.type === "disable-plugins" && action.plugins.length === 1) {
         requests.push({ action, undo: undoOf(action), finding: id, why: "switched-off" });
       } else {
-        left.push(item(action === undefined ? "by-page" : "dependents", "cleanup"));
+        // Switching off several plugins at once takes others with it: the user decides.
+        const several = action?.type === "disable-plugins" && action.plugins.length > 1;
+        left.push(item(several ? "several-plugins" : "by-page", "cleanup"));
       }
     } else if (kind === "plugins.game-rewrote-load-order") {
       // Make Vortex agree with what the game already does.
@@ -243,6 +245,9 @@ export function findingsPlan(
       left.push(item("installer", "installers"));
     } else if (WHOLE_MOD_KINDS.has(kind)) {
       left.push(item("whole-mod", "mods"));
+    } else if (kind === "doors.merge-refused") {
+      // A refused merge is no spot: no step counts it, so it is listed here.
+      left.push(item("by-page", "places"));
     } else if (isPlaceOrPath(kind) || DUEL_KINDS.has(kind)) {
       // The places', paths' and files' steps count these themselves.
     } else {

@@ -294,10 +294,11 @@ export async function applyAnswers(
         break;
       }
       case "pair": {
-        if (answer === "later") {
+        // Only a clear answer makes a rule; anything else (later, unknown) is skipped.
+        const prefer = answer === "both" ? null : preferredBy(answer);
+        if (answer !== "both" && prefer === null) {
           break;
         }
-        const prefer = answer === "both" ? null : answer.slice("prefer:".length);
         rules.push(ruleOf(question.group, prefer));
         counts.rules += 1;
         break;
@@ -361,5 +362,6 @@ export function keepBothAtMoved(
 
 /** The mod a pair's answer prefers, or null for both or later. */
 export function preferredBy(answer: Answer): string | null {
-  return answer.startsWith("prefer:") ? answer.slice("prefer:".length) : null;
+  const name = answer.startsWith("prefer:") ? answer.slice("prefer:".length) : "";
+  return name === "" ? null : name;
 }
