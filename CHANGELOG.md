@@ -6,6 +6,29 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-20
+
+Plan 3, wave 5 (desktop part): the open points a second read-only check
+found in the pages are closed. The Rust part of this wave is not done yet.
+Nothing of what Mod Mallet writes has been tried in the game yet.
+
+### Changed
+
+- Mal says when a place could not be looked at, with Try again, instead of
+  offering nothing.
+- Hiding objects on the Paths page asks again what is lost.
+- A failed check of what a move carries along is not kept as "nothing";
+  it is asked again.
+- Meshes whose triangle list does not fit their corners are skipped
+  instead of drawn.
+- A stored path edit without a place no longer breaks the patch list.
+- Where the game's ties could not be read, taking every suggestion and the
+  object actions name the plugins too.
+- The Automatic run says when the paths could not be repaired; places of a
+  conflict between two patches are listed in full with Show more.
+- Restarting Vortex from the toolbox and from a duel share one refresh
+  that is not lost when the button goes away.
+
 ## [0.24.0] - 2026-12-20
 
 Plan 3, wave 4: comments and books say what the code does, tests that
@@ -1238,7 +1261,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/kayjix/mod-mallet/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/kayjix/mod-mallet/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/kayjix/mod-mallet/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/kayjix/mod-mallet/compare/v0.21.0...v0.22.0
