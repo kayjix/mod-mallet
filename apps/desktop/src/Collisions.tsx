@@ -874,9 +874,13 @@ export function Collisions({
    * it changed go back as they were, the rest stays; where none is known
    * (the decision was made in an earlier visit), the passage is open again.
    */
+  const undoIsExact = (cluster: Cluster) => {
+    const last = made.current.get(cluster.key);
+    return last !== undefined && canUndoDecision(choices, last.before, last.after);
+  };
   const undoPassage = (cluster: Cluster) => {
     const last = made.current.get(cluster.key);
-    if (last !== undefined && canUndoDecision(choices, last.before, last.after)) {
+    if (last !== undefined && undoIsExact(cluster)) {
       made.current.delete(cluster.key);
       setPatchChoices(undoDecision(choices, last.before, last.after));
       setOutcome(null);
@@ -1324,6 +1328,7 @@ export function Collisions({
                           lookedAway={lookedAway}
                           setLookedAway={setLookedAway}
                           onUndecide={() => undoPassage(openedPassage)}
+                          undoExact={undoIsExact(openedPassage)}
                           checkedDay={checkedOfSpots(
                             openedPassage.spots.map((member) => member.key),
                           )}

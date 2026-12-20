@@ -662,7 +662,7 @@ export function decisionsOf(input: DecisionInput): Decisions {
           if (
             key !== null &&
             parts.some((part) => moved.has(matchKey(part.object))) &&
-            decisionAt(next, finding, key, parts) === undefined
+            choiceAt(next, finding, key, parts) === undefined
           ) {
             next = chooseSpot(next, key, null);
           }

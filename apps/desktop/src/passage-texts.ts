@@ -93,6 +93,8 @@ export interface PassageTexts {
   stateGame: string;
   /** Takes the decision of the passage back, named after it (rule R8): "Undo: Keep X". */
   undoOf: (what: string) => string;
+  /** The same button where the earlier choices are not known: the passage is open again, its parts forgotten. */
+  reopen: string;
   /** Locates every object of a list in the view at once. */
   highlightAll: string;
   /** The fold that opens a list of entries, which never opens by itself. */
@@ -192,6 +194,7 @@ const en: PassageTexts = {
     "Puts the place back as the game had it: both mods' parts here hidden, and the game's own objects either mod changed or switched off brought back.",
   stateGame: "the game's version",
   undoOf: (what) => `Undo: ${what}`,
+  reopen: "Reopen this passage",
   highlightAll: "Highlight all",
   details: (count) => `Details (${count})`,
   bringsBack: (_count, names, by) => `Brings back the game's ${names}, which ${by} had changed.`,
@@ -289,6 +292,7 @@ const de: PassageTexts = {
     "Setzt den Ort zurück, wie das Spiel ihn hatte: Die Teile beider Mods hier werden ausgeblendet, und die eigenen Objekte des Spiels, die eine der Mods verändert oder abgeschaltet hat, kommen zurück.",
   stateGame: "Fassung des Spiels",
   undoOf: (what) => `Rückgängig: ${what}`,
+  reopen: "Diesen Durchgang wieder öffnen",
   highlightAll: "Alle hervorheben",
   details: (count) => `Einzelheiten (${count})`,
   bringsBack: (count, names, by) =>

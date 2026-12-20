@@ -52,6 +52,8 @@ export interface PassageHeadBlockProps {
   lookedAway: ReadonlySet<string>;
   setLookedAway: (next: ReadonlySet<string>) => void;
   onUndecide: () => void;
+  /** Whether the undo brings back exactly the earlier choices; else it only reopens the passage. */
+  undoExact: boolean;
   checkedDay: number | null;
   notFine: NotFineMark | null;
   /** What could not be read, with how to ask again; null when nothing failed. */
@@ -109,6 +111,7 @@ export function PassageHeadBlock(props: PassageHeadBlockProps) {
           onShow: (objects) => setPatchChoices(shared.show(objects)),
         }}
         onUndecide={props.onUndecide}
+        undoExact={props.undoExact}
         checkedDay={props.checkedDay}
         notFine={props.notFine}
         onUndo={() => {

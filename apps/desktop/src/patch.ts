@@ -805,7 +805,7 @@ export function openSpots(pairs: Pair[], choices: PatchChoices): { keys: string[
   const open = new Set<string>();
   for (const pair of pairs) {
     for (const spot of pair.spots) {
-      if (decisionAt(choices, pair.id, spot.key, spot.parts) === undefined) {
+      if (choiceAt(choices, pair.id, spot.key, spot.parts) === undefined) {
         keys.push(spot.key);
         open.add([...pair.mods].sort().join("\u0000"));
       }
@@ -903,7 +903,7 @@ export function withoutDecidedPins(
     for (const spot of list) {
       const key = spotKey(spot);
       if (key !== null && pinned.has(key)) {
-        if (decisionAt(choices, finding, key, spot.parts ?? []) !== undefined) {
+        if (choiceAt(choices, finding, key, spot.parts ?? []) !== undefined) {
           decided.push(key);
         }
       }

@@ -17,7 +17,7 @@ import type { Decisions, PatchRef } from "./decisions.ts";
 import type { HiddenWith } from "./generated/patch-book";
 import type { MapPassage, MapSpot, ObjectRef } from "./generated/rendered-report";
 import { moveKey } from "./moves.ts";
-import { decisionAt, keyOf, matchKey, type PatchChoices, spotKey } from "./patch.ts";
+import { choiceAt, keyOf, matchKey, type PatchChoices, spotKey } from "./patch.ts";
 
 /** What an object's decision is about, from its cause's point of view. */
 export type Reason =
@@ -367,7 +367,7 @@ function sourceOf(choices: PatchChoices, spot: MapSpot): string | null {
   if (spot.finding in choices) {
     return spot.finding;
   }
-  return decisionAt(choices, spot.finding, key, spot.parts ?? []) === undefined ? null : key;
+  return choiceAt(choices, spot.finding, key, spot.parts ?? []) === undefined ? null : key;
 }
 
 /**

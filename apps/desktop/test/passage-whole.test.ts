@@ -160,3 +160,61 @@ test("R8 a restored object can go back to the mod's version: use the mod's versi
   assert.equal(useModVersionAgain({}, bridge.object), null);
   assert.equal(broughtBackBy(kept).get(matchKey(bridge.object)), BRIDGES);
 });
+
+// A passage where the towers' mod changed a door of the game, and both mods
+// changed a gate: the mirror of the bridge, and the shared case.
+const door = { plugin: GAME, localId: 0x41 };
+const gate = { plugin: GAME, localId: 0x42 };
+const mirrored = {
+  ...passage,
+  game: [
+    {
+      object: door,
+      name: "Door",
+      winner: TOWERS,
+      now: [1, 2, 3] as [number, number, number],
+      changed: [false, true] as [boolean, boolean],
+      reliedOn: [false, true] as [boolean, boolean],
+      keep: [version("Door"), null],
+      original: version("Door"),
+    },
+    {
+      object: gate,
+      name: "Gate",
+      winner: TOWERS,
+      now: [1, 2, 3] as [number, number, number],
+      changed: [true, true] as [boolean, boolean],
+      reliedOn: [true, true] as [boolean, boolean],
+      keep: [version("GateA"), version("GateB")],
+      original: version("Gate"),
+    },
+  ],
+};
+const mirroredCluster = { ...cluster, passage: { passage: mirrored as never } };
+const mirroredFacts = passageFacts(mirrored as never, null);
+const decideMirrored = (side: 0 | 1 | null | "game") =>
+  keptVersion({
+    choices: {},
+    spots,
+    cluster: mirroredCluster,
+    segments: null,
+    area: null,
+    side,
+    facts: mirroredFacts,
+  });
+
+test("R7 Keep A brings back what B changed, and keeps A's own version of what both changed", () => {
+  const kept = decideMirrored(0);
+  assert.ok(restoreOf(kept.choices, door) !== null, "the door B changed is back");
+  assert.ok(restoreOf(kept.choices, gate) !== null, "the gate both changed takes A's version");
+  const keepB = decideMirrored(1);
+  assert.equal(restoreOf(keepB.choices, door), null, "B's door change stays with B");
+  assert.ok(restoreOf(keepB.choices, gate) !== null, "the gate takes B's version");
+});
+
+test("R8 undo of a decision that is not known is not offered as exact", () => {
+  const kept = decideMirrored(0).choices;
+  // Something changed the choices since: the earlier state is no longer there to undo.
+  assert.ok(!canUndoDecision(kept, kept, kept));
+  assert.ok(!canUndoDecision({}, {}, kept));
+});

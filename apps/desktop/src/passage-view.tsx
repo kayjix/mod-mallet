@@ -292,6 +292,7 @@ export function PassageHead({
   onUndo,
   onHideAgain,
   onUndecide,
+  undoExact,
   checkedDay,
   notFine,
   up,
@@ -326,6 +327,8 @@ export function PassageHead({
   onHideAgain: () => void;
   /** Takes the whole passage's decision back: its spots and parts are open again. */
   onUndecide: () => void;
+  /** Whether the undo brings back exactly the earlier choices; else the button reopens the passage. */
+  undoExact: boolean;
   /** The day a visit in the game found the passage fine, if one did. */
   checkedDay: number | null;
   /** What a visit in the game found not fine at the passage, if it did. */
@@ -454,15 +457,17 @@ export function PassageHead({
               decided.type === "open" && !gameKept
                 ? null
                 : {
-                    label: p.undoOf(
-                      kept === 0 || kept === 1
-                        ? collisionsBars.keep(names[kept])
-                        : kept === null
-                          ? collisionsBars.both
-                          : kept === "game"
-                            ? p.keepGame
-                            : state,
-                    ),
+                    label: undoExact
+                      ? p.undoOf(
+                          kept === 0 || kept === 1
+                            ? collisionsBars.keep(names[kept])
+                            : kept === null
+                              ? collisionsBars.both
+                              : kept === "game"
+                                ? p.keepGame
+                                : state,
+                        )
+                      : p.reopen,
                     onClick: onUndecide,
                   }
             }
