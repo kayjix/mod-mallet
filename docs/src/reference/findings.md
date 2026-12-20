@@ -40,7 +40,7 @@ Every kind of finding Mod Mallet can report. `mallet explain <kind>` prints the 
 | `navmeshes.changes-undone` | Note | likely | A mod undoes where another mod lets characters walk |
 | `navmeshes.paths-stacked` | Warning | likely | Two mods laid paths over each other |
 | `navmeshes.objects-without-paths` | Warning | likely | A mod placed things where characters walk, without paths for them |
-| `navmeshes.paths-damaged` | Note | likely | Some paths in one place are buried or stuck in things |
+| `navmeshes.paths-damaged` | Note | likely | Some paths in one place are buried, stuck in things or in the air |
 | `meshes.made-for-other-game` | Note | hint | Meshes of a mod were made for another game |
 | `meshes.texture-missing` | Warning | hint | Meshes of a mod use textures that are not in the game |
 | `meshes.retexture-bypassed` | Warning | likely | A texture mod does not reach replaced meshes |
@@ -470,13 +470,13 @@ The game keeps an invisible net on the ground of every place, which characters u
 
 ## navmeshes.paths-damaged
 
-**Some paths in one place are buried or stuck in things**
+**Some paths in one place are buried, stuck in things or in the air**
 
 - Severity: Note
 - Confidence: likely
-- Message arguments: `place`, `buried`, `inside`, `islands`
+- Message arguments: `place`, `buried`, `inside`, `floating`, `islands`
 
-The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. When a mod changes the ground or places something big, parts of that net can end up under the ground or inside a rock or a wall. Characters then stop there, or take a long way round. The game's own paths sit a little in the ground in many places, and Mod Mallet leaves those alone. This is a note only: it does not lower your setup's health.
+The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. When a mod changes the ground or places something big, parts of that net can end up under the ground, inside a rock or a wall, or high in the air where nothing is left to stand on. Characters then stop there, or take a long way round. The game's own paths sit a little in the ground in many places, and Mod Mallet leaves those alone. This is a note only: it does not lower your setup's health.
 
 **What to do:** Nothing needs doing if characters walk well there. Mod Mallet only looked; it changes nothing by itself.
 

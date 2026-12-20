@@ -7,7 +7,7 @@
 //! obstacles on more than a share of the ground around it lies in a wood.
 
 use super::Settings;
-use super::field::Floors;
+use super::field::{Floors, whole_up};
 
 /// For every floor of `floors`, which share of the columns within
 /// [`Settings::wood_radius`] of it are obstacles: blocked columns that,
@@ -127,10 +127,4 @@ fn obstacles(floors: &Floors, w: usize, d: usize, most: usize) -> Vec<bool> {
         }
     }
     obstacle
-}
-
-/// A float rounded up to a whole number, not below 0.
-#[allow(clippy::cast_possible_truncation)]
-fn whole_up(value: f64) -> i32 {
-    value.ceil().clamp(0.0, f64::from(i32::MAX / 4)) as i32
 }

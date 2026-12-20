@@ -23,32 +23,47 @@ use mallet_core::facts::objects::Place;
 use mallet_core::grid::cell_of;
 use mallet_core::reach::DestinationKind;
 
+use super::step_across::Spots;
 use super::{Built, Laid, OpenEdge, PathsRepair, RepairedNavmesh, Work, centroid};
 use crate::contact::Point;
 use crate::geometry::mesh_vertex;
 use crate::navmesh_gen::{self, Input, Seams, Settings, Side, Tri};
 use crate::walkways::{Ground, Hidden, Surface};
 
-/// The side of an outside cell, in game units.
+/// The side of an outside cell, in game units
+/// ([`mallet_core::grid::CELL_SIDE`], as the generator counts).
 const CELL_SIDE: f64 = 4096.0;
 
-/// The most triangles or vertices of one mesh: the numbers are two bytes.
+/// The most triangles or vertices of one mesh: the numbers are two bytes
+/// (65,535 at most), and this stays well under it.
 const MOST_IN_A_MESH: usize = 60_000;
 
-/// How far from a door, seen from above, a triangle may lie to be its
-/// door triangle.
-const DOOR_REACH: f64 = 160.0;
-
-/// How far above or below a door a door triangle may lie.
-const DOOR_HEIGHT: f64 = 140.0;
-
-/// How much two edges along a cell border may differ in height and still
-/// be one way across.
+/// How much two edges along a cell border, or two corners at one spot, may
+/// differ in height and still be one: a little more than a step (the
+/// generator's 44 units).
 const BORDER_STEP: i32 = 48;
 
-/// The most columns for the finer columns of 8 units: beyond them the
-/// generator works with 16.
+/// The side of the finer columns, in game units.
+const FINE_COLUMN: f64 = 8.0;
+
+/// The side of the columns where the finer ones would be too many.
+const COARSE_COLUMN: f64 = 16.0;
+
+/// The most columns for the finer columns: beyond them the generator works
+/// with the coarser. A cell has 262,144 of the finer columns, so this is six
+/// and a half cells; the generator itself refuses more than 4 million.
 const FINE_COLUMNS: f64 = 1_700_000.0;
+
+/// The generator's settings for the box from `min` to `max`: the finer
+/// columns where they are not too many.
+fn settings_for(min: [f64; 2], max: [f64; 2]) -> Settings {
+    let columns = ((max[0] - min[0]) / FINE_COLUMN) * ((max[1] - min[1]) / FINE_COLUMN);
+    Settings::skyrim(if columns <= FINE_COLUMNS {
+        FINE_COLUMN
+    } else {
+        COARSE_COLUMN
+    })
+}
 
 /// A mesh the generator made, for a record that does not exist yet.
 #[derive(Debug, Clone, PartialEq)]
@@ -85,8 +100,11 @@ pub struct Generation<'a> {
     pub own: &'a str,
 }
 
-/// Makes the meshes of `generation`. Nothing is made for a cell that
-/// already has a mesh of the game's among `near`.
+/// Makes the meshes of `generation`: one for each of its cells, or one for
+/// an interior. It does not ask whether a cell has a mesh already: the
+/// caller hands in only cells without one ([`cells_with_meshes`] tells
+/// which have), and the meshes of `near` are only linked to along the cell
+/// borders.
 #[allow(clippy::too_many_lines)]
 pub fn generate(generation: &Generation<'_>) -> Built {
     let mut lap = navmesh_gen::Lap::start();
@@ -104,21 +122,19 @@ pub fn generate(generation: &Generation<'_>) -> Built {
     if outside && cells.is_empty() {
         return Built::default();
     }
-    let mut solids: Vec<Tri> = Vec::new();
-    for hidden in generation
+    // What stands there, once: the generator's solids and what the corner
+    // joints are tried against.
+    let surfaces: Vec<Surface> = generation
         .solids
         .iter()
         .filter(|hidden| !hidden.is_opening())
-    {
-        if let Some(surface) = Surface::of_collision(hidden) {
-            solids.extend(
-                surface
-                    .triangles()
-                    .iter()
-                    .map(|corners| Tri { corners: *corners }),
-            );
-        }
-    }
+        .filter_map(Surface::of_collision)
+        .collect();
+    let mut solids: Vec<Tri> = surfaces
+        .iter()
+        .flat_map(|surface| surface.triangles().iter())
+        .map(|corners| Tri { corners: *corners })
+        .collect();
     let (min, max) = if let (Some(first), Some(last)) = (cells.first(), cells.last()) {
         let low = cells
             .iter()
@@ -166,8 +182,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         .filter(|at| at[0] >= min[0] && at[0] <= max[0] && at[1] >= min[1] && at[1] <= max[1])
         .collect();
     let collision = lap.lap();
-    let columns = ((max[0] - min[0]) / 8.0) * ((max[1] - min[1]) / 8.0);
-    let settings = Settings::skyrim(if columns <= FINE_COLUMNS { 8.0 } else { 16.0 });
+    let settings = settings_for(min, max);
     let Some(generated) = navmesh_gen::generate(
         &settings,
         &Input {
@@ -212,7 +227,6 @@ pub fn generate(generation: &Generation<'_>) -> Built {
     let links = lap.lap();
     let mut built = Built {
         repair,
-        columns: 0,
         too_large: false,
         created,
         quality: Some(quality),
@@ -230,12 +244,6 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         },
     };
     // Fans of new paths that meet at a corner only are joined by a triangle.
-    let surfaces: Vec<Surface> = generation
-        .solids
-        .iter()
-        .filter(|hidden| !hidden.is_opening())
-        .filter_map(Surface::of_collision)
-        .collect();
     super::joints::join_built(&mut built, &super::joints::blocked_by(&surfaces));
     built
 }
@@ -379,6 +387,10 @@ fn assemble(generation: &Generation<'_>, regions: &[navmesh_gen::RegionMesh]) ->
             shape
                 .vertices
                 .extend(region.vertices.iter().map(|corner| corner.map(whole)));
+            // A number that does not fit (more than four thousand million
+            // corners or triangles) becomes 0 or the last number here; such
+            // a mesh is far over [`MOST_IN_A_MESH`] and is refused as too
+            // large by the caller before anything reads these.
             for (triangle, sides) in region.triangles.iter().zip(&region.sides) {
                 let number = u32::try_from(shape.triangles.len()).unwrap_or(u32::MAX);
                 let corner = |index: usize| first.saturating_add(u32::try_from(index).unwrap_or(0));
@@ -478,7 +490,7 @@ struct Along {
 /// The edge as lying along a cell border, if it does.
 fn along(shape: &NavmeshShape, mesh: usize, triangle: u32, edge: usize) -> Option<Along> {
     let (a, b) = ends(shape, triangle, edge)?;
-    let side = 4096;
+    let side = mallet_core::grid::CELL_SIDE;
     let height = i32::midpoint(a[2], b[2]);
     if a[0] == b[0] && a[0].rem_euclid(side) == 0 && a[1] != b[1] {
         return Some(Along {
@@ -507,11 +519,11 @@ fn along(shape: &NavmeshShape, mesh: usize, triangle: u32, edge: usize) -> Optio
     None
 }
 
-/// Links the new meshes along cell borders, to each other and to the
-/// game's meshes of the neighbouring cells.
 /// The key of an edge between two regions: its two ends.
 type EdgeKey = ([i32; 2], [i32; 2]);
 
+/// Links the new meshes along cell borders, to each other and to the
+/// game's meshes of the neighbouring cells.
 #[allow(clippy::too_many_lines)]
 fn link_borders(generation: &Generation<'_>, created: &mut [CreatedMesh]) -> PathsRepair {
     let mut links: Vec<(usize, u32, usize, RecordId, u32)> = Vec::new();
@@ -576,7 +588,6 @@ fn link_borders(generation: &Generation<'_>, created: &mut [CreatedMesh]) -> Pat
             }
         }
     }
-    let linked: BTreeSet<usize> = BTreeSet::new();
     // Then the game's meshes next door: its open edges along the border.
     let mut theirs: Vec<(usize, Along)> = Vec::new();
     for (index, shape) in generation.near.navmeshes.iter().enumerate() {
@@ -595,10 +606,7 @@ fn link_borders(generation: &Generation<'_>, created: &mut [CreatedMesh]) -> Pat
     }
     let mut changed: BTreeMap<usize, NavmeshShape> = BTreeMap::new();
     let mut taken: BTreeSet<(usize, u32, usize)> = BTreeSet::new();
-    for (position, edge) in new_edges.iter().enumerate() {
-        if linked.contains(&position) {
-            continue;
-        }
+    for edge in &new_edges {
         let mut best: Option<(i32, usize)> = None;
         for (index, (_, other)) in theirs.iter().enumerate() {
             if other.horizontal != edge.horizontal
@@ -691,39 +699,42 @@ fn add_doors(generation: &Generation<'_>, created: &mut [CreatedMesh]) {
         .filter(|destination| &destination.place == generation.place)
     {
         let at = door.position.map(f64::from);
-        let mut best: Option<(f64, usize, u32)> = None;
-        for (index, mesh) in created.iter().enumerate() {
-            for (number, corners) in (0u32..).zip(&mesh.shape.triangles) {
-                let points: Vec<[f64; 3]> = corners
-                    .iter()
-                    .filter_map(|corner| {
-                        let vertex = mesh.shape.vertices.get(usize::try_from(*corner).ok()?)?;
-                        Some(vertex.map(f64::from))
-                    })
-                    .collect();
-                let [a, b, c] = points.as_slice() else {
-                    continue;
-                };
-                let middle = [
-                    (a[0] + b[0] + c[0]) / 3.0,
-                    (a[1] + b[1] + c[1]) / 3.0,
-                    (a[2] + b[2] + c[2]) / 3.0,
-                ];
-                if (middle[2] - at[2]).abs() > DOOR_HEIGHT {
-                    continue;
-                }
-                let away = distance_to_triangle(&[*a, *b, *c], at);
-                if away <= DOOR_REACH && best.is_none_or(|(known, _, _)| away < known) {
-                    best = Some((away, index, number));
-                }
-            }
-        }
-        if let Some((_, index, number)) = best
+        let triangles = created.iter().enumerate().flat_map(|(index, mesh)| {
+            (0u32..)
+                .zip(&mesh.shape.triangles)
+                .filter_map(move |(number, _)| {
+                    Some((index, number, triangle_of(&mesh.shape, number)?))
+                })
+        });
+        if let Some((index, number)) = door_triangle(at, triangles)
             && let Some(mesh) = created.get_mut(index)
         {
             mesh.shape.doors.push((number, door.id.clone()));
         }
     }
+}
+
+/// The triangle a door at `at` gets as its door triangle: of `triangles`
+/// (each with the mesh it belongs to, its number and its corners), the one
+/// nearest to the door seen from above, within [`navmesh_gen::DOOR_REACH`]
+/// of it and with its middle within [`navmesh_gen::DOOR_HEIGHT`] of its
+/// height; the first of two that lie as near. Its mesh and number.
+fn door_triangle(
+    at: Point,
+    triangles: impl Iterator<Item = (usize, u32, [Point; 3])>,
+) -> Option<(usize, u32)> {
+    let mut best: Option<(f64, usize, u32)> = None;
+    for (mesh, number, corners) in triangles {
+        let middle = centroid(&corners);
+        if (middle[2] - at[2]).abs() > navmesh_gen::DOOR_HEIGHT {
+            continue;
+        }
+        let away = distance_to_triangle(&corners, at);
+        if away <= navmesh_gen::DOOR_REACH && best.is_none_or(|(known, _, _)| away < known) {
+            best = Some((away, mesh, number));
+        }
+    }
+    best.map(|(_, mesh, number)| (mesh, number))
 }
 
 /// How far `point` lies from the triangle, seen from above.
@@ -889,25 +900,43 @@ fn height_in(corners: &[[f64; 3]; 3], point: [f64; 3]) -> Option<f64> {
         .then_some(first * a[2] + second * b[2] + third * c[2])
 }
 
-/// The number of the corner at `at` among `corners`, added where there is
-/// none yet at its spot within a step of its height (`by_place` keeps the
-/// corners of each spot).
-fn corner_at(
-    at: Point,
-    corners: &mut Vec<Point>,
-    by_place: &mut HashMap<(i64, i64), Vec<usize>>,
-) -> usize {
-    let known = by_place.entry(place_key(at)).or_default();
-    if let Some(found) = known.iter().find(|number| {
-        corners
-            .get(**number)
-            .is_some_and(|other| (other[2] - at[2]).abs() <= BORDER_STEP_F)
-    }) {
-        return *found;
+/// Which corners of the new triangles lie at each spot (whole game units,
+/// seen from above): the list of corners itself is the caller's, and this
+/// finds a corner in it by where it lies.
+#[derive(Default)]
+struct BySpot(HashMap<(i64, i64), Vec<usize>>);
+
+impl super::step_across::Spots for BySpot {
+    /// The number of the corner at `at` among `corners`, added where there
+    /// is none yet at its spot within [`BORDER_STEP`] of its height.
+    fn corner_at(&mut self, at: Point, corners: &mut Vec<Point>) -> usize {
+        let known = self.0.entry(place_key(at)).or_default();
+        if let Some(found) = known.iter().find(|number| {
+            corners
+                .get(**number)
+                .is_some_and(|other| (other[2] - at[2]).abs() <= f64::from(BORDER_STEP))
+        }) {
+            return *found;
+        }
+        corners.push(at);
+        known.push(corners.len() - 1);
+        corners.len() - 1
     }
-    corners.push(at);
-    known.push(corners.len() - 1);
-    corners.len() - 1
+
+    /// Takes the corners from number `length` on out of `corners` and out of
+    /// the spots, as if they had never been asked for.
+    fn forget_from(&mut self, length: usize, corners: &mut Vec<Point>) {
+        for at in corners.iter().skip(length) {
+            let key = place_key(*at);
+            if let Some(known) = self.0.get_mut(&key) {
+                known.retain(|number| *number < length);
+                if known.is_empty() {
+                    self.0.remove(&key);
+                }
+            }
+        }
+        corners.truncate(length);
+    }
 }
 
 /// A corner's spot rounded to whole game units.
@@ -1093,8 +1122,7 @@ pub(super) fn lay_over(
     let covered =
         |point: [f64; 3]| paths.covers(point) || wanted.is_some_and(|wanted| !wanted(point));
     let collision = lap.lap();
-    let columns = ((max[0] - min[0]) / 8.0) * ((max[1] - min[1]) / 8.0);
-    let settings = Settings::skyrim(if columns <= FINE_COLUMNS { 8.0 } else { 16.0 });
+    let settings = settings_for(min, max);
     let Some(generated) = navmesh_gen::generate(
         &settings,
         &Input {
@@ -1129,13 +1157,13 @@ pub(super) fn lay_over(
     // One list of corners for all regions: where two regions meet, the
     // corners are the same, so that their triangles join.
     let mut corners: Vec<Point> = Vec::new();
-    let mut by_place: HashMap<(i64, i64), Vec<usize>> = HashMap::default();
+    let mut by_spot = BySpot::default();
     let mut triangles: Vec<[usize; 3]> = Vec::new();
     for mesh in &generated.meshes {
         let numbers: Vec<usize> = mesh
             .vertices
             .iter()
-            .map(|vertex| corner_at(*vertex, &mut corners, &mut by_place))
+            .map(|vertex| by_spot.corner_at(*vertex, &mut corners))
             .collect();
         for triangle in &mesh.triangles {
             let (Some(a), Some(b), Some(c)) = (
@@ -1154,8 +1182,8 @@ pub(super) fn lay_over(
     let mut side_map: HashMap<(usize, usize), &OpenEdge> = HashMap::default();
     for side in &sides {
         let (Some(from), Some(to)) = (
-            nearest(&corners, &by_place, side.from),
-            nearest(&corners, &by_place, side.to),
+            nearest(&corners, &by_spot, side.from),
+            nearest(&corners, &by_spot, side.to),
         ) else {
             continue;
         };
@@ -1186,7 +1214,7 @@ pub(super) fn lay_over(
             place,
             doors,
             &brought,
-            &mut |at, corners| corner_at(at, corners, &mut by_place),
+            &mut by_spot,
         )
     });
     let kept: BTreeSet<usize> = stepped
@@ -1231,7 +1259,6 @@ pub(super) fn lay_over(
     repair.unkept += generated.unkept;
     Built {
         repair,
-        columns: 0,
         too_large: false,
         created: Vec::new(),
         quality: Some(rated(generated.stats)),
@@ -1253,8 +1280,8 @@ pub(super) fn lay_over(
 }
 
 /// Gives the door entries that were taken out with their triangles the new
-/// triangle next to their door, as the Creation Kit does (within
-/// [`DOOR_REACH`] seen from above and [`DOOR_HEIGHT`] in height). A door
+/// triangle next to their door, as the Creation Kit does
+/// ([`door_triangle`]). A door
 /// without a new triangle beside it stays lost. Returns the doors given one.
 fn reattach_doors(
     work: &mut Work<'_>,
@@ -1273,26 +1300,13 @@ fn reattach_doors(
         else {
             continue;
         };
-        let mut best: Option<(f64, usize, u32)> = None;
-        for (owner, numbers) in &work.added {
-            let Some(shape) = work.shape(*owner) else {
-                continue;
-            };
-            for number in numbers {
-                let Some(corners) = triangle_of(shape, *number) else {
-                    continue;
-                };
-                let middle = centroid(&corners);
-                if (middle[2] - at[2]).abs() > DOOR_HEIGHT {
-                    continue;
-                }
-                let away = distance_to_triangle(&corners, at);
-                if away <= DOOR_REACH && best.is_none_or(|(known, _, _)| away < known) {
-                    best = Some((away, *owner, *number));
-                }
-            }
-        }
-        let Some((_, owner, number)) = best else {
+        let triangles = work.added.iter().flat_map(|(owner, numbers)| {
+            let shape = work.shape(*owner);
+            numbers
+                .iter()
+                .filter_map(move |number| Some((*owner, *number, triangle_of(shape?, *number)?)))
+        });
+        let Some((owner, number)) = door_triangle(at, triangles) else {
             continue;
         };
         if let Some(shape) = work.edit(owner) {
@@ -1304,20 +1318,14 @@ fn reattach_doors(
     moved
 }
 
-/// How far apart in height two corners at the same spot may lie to be one.
-const BORDER_STEP_F: f64 = 48.0;
-
 /// The corner nearest to `at` among those at about its spot, if any.
-fn nearest(
-    corners: &[Point],
-    by_place: &HashMap<(i64, i64), Vec<usize>>,
-    at: Point,
-) -> Option<usize> {
+fn nearest(corners: &[Point], by_spot: &BySpot, at: Point) -> Option<usize> {
     let key = place_key(at);
     let mut best: Option<(f64, usize)> = None;
     for dx in -1..=1 {
         for dy in -1..=1 {
-            for number in by_place
+            for number in by_spot
+                .0
                 .get(&(key.0 + dx, key.1 + dy))
                 .into_iter()
                 .flatten()
@@ -1443,6 +1451,28 @@ mod tests {
     use mallet_core::facts::objects::{BaseKind, Bounds, PlacedObject};
 
     use super::*;
+
+    #[test]
+    fn corners_that_are_forgotten_are_gone_from_the_list_and_from_their_spots() {
+        let mut spots = BySpot::default();
+        let mut corners: Vec<Point> = Vec::new();
+        let first = spots.corner_at([10.0, 20.0, 0.0], &mut corners);
+        // The same spot within a step of its height is the same corner.
+        assert_eq!(spots.corner_at([10.2, 19.8, 30.0], &mut corners), first);
+        // A storey higher it is another, and so is another spot.
+        let above = spots.corner_at([10.0, 20.0, 300.0], &mut corners);
+        let beside = spots.corner_at([500.0, 20.0, 0.0], &mut corners);
+        assert_eq!((first, above, beside), (0, 1, 2));
+        // Taken back to the first: the two added since are forgotten.
+        spots.forget_from(1, &mut corners);
+        assert_eq!(corners, vec![[10.0, 20.0, 0.0]]);
+        assert_eq!(nearest(&corners, &spots, [500.0, 20.0, 0.0]), None);
+        assert_eq!(nearest(&corners, &spots, [10.0, 20.0, 0.0]), Some(0));
+        // Asked for again they are new corners, with the next numbers.
+        assert_eq!(spots.corner_at([10.0, 20.0, 300.0], &mut corners), 1);
+        assert_eq!(spots.corner_at([500.0, 20.0, 0.0], &mut corners), 2);
+        assert_eq!(spots.0.values().map(Vec::len).sum::<usize>(), 3);
+    }
 
     fn id(plugin: &str, local_id: u32) -> RecordId {
         RecordId::new(plugin, local_id)

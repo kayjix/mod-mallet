@@ -742,7 +742,6 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
     repair.navmeshes.sort_by_key(|mesh| mesh.navmesh);
     Built {
         repair,
-        columns: joined.columns,
         too_large: fresh.too_large || joined.too_large,
         created: fresh.created,
         quality: fresh.quality,

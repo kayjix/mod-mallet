@@ -4,8 +4,9 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use super::super::{Floors, find};
+use super::super::Floors;
 use super::{Classes, FAR_WEIGHT, Joining, LARGE_ONE_IN, MOST_NARROW, PASSES, Reach, WIDE, index};
+use crate::forest::root as find;
 use crate::navmesh_gen::Settings;
 use crate::navmesh_gen::raster::Heightfield;
 use crate::stable::HashMap;

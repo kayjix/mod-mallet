@@ -30,7 +30,8 @@ use mallet_core::facts::objects::Place;
 use mallet_core::grid::{CELL_SIDE, cell_of};
 
 use super::joints::{blocked_by, footprint, lies_over};
-use super::{MIN_AREA, MIN_UPWARD, upward};
+use super::limits::{LEAST_FILL_DOUBLED, MIN_UPWARD};
+use super::upward;
 use crate::contact::Point;
 use crate::navmesh_audit::{Anchor, AnchorKind, distance_to};
 use crate::tin::orient;
@@ -58,8 +59,14 @@ const ROAD_AT_EDGE: f64 = 0.25;
 /// and the land, in game units.
 const SAMPLE: f64 = 32.0;
 
-/// The most steps along one side of a triangle that is sampled.
-const MOST_STEPS: f64 = 24.0;
+/// The most steps along one side of a triangle that is sampled: a side as
+/// long as a cell (4,096 units) still has its points [`SAMPLE`] apart. It
+/// used to be 24, which spread the points of a side longer than 768 units
+/// further apart than [`SAMPLE`], so that a small pocket of water or road
+/// could fall between them. A triangle with a longer side still cannot be
+/// tested that closely, and a slit with one is left open for it
+/// ([`tested_closely`]).
+const MOST_STEPS: f64 = 128.0;
 
 /// Two edges face each other when the cosine of the angle between their
 /// directions is at most this: about 45 degrees off parallel.
@@ -77,10 +84,6 @@ const SQUARE: f64 = 512.0;
 /// The most open edges of one mesh that are looked at: beyond this the rest
 /// is left alone (a mesh made of slits is no road).
 const MOST_EDGES: usize = 6_000;
-
-/// Twice the smallest area, in square game units, of a triangle laid in a
-/// slit.
-const LEAST_AREA: f64 = 128.0 * MIN_AREA;
 
 /// The points of the land of each cell that are road, for the cells of one
 /// worldspace.
@@ -165,7 +168,9 @@ pub struct Left {
     /// Slits near a place characters walk to or start from.
     pub anchor: u32,
     /// Slits where something solid stands, the floor is steep or far from
-    /// the land, a triangle lies over it, or the land under it was not read.
+    /// the land, a triangle lies over it, the land under it was not read, or
+    /// a triangle in it is too long (more than a cell's side) to be tested
+    /// closely for water and land.
     pub blocked: u32,
 }
 
@@ -291,7 +296,7 @@ fn open_edges(shape: &NavmeshShape) -> Vec<Open> {
             continue;
         };
         let area = orient(points[0], points[1], points[2]);
-        if area.abs() < LEAST_AREA {
+        if area.abs() < LEAST_FILL_DOUBLED {
             continue;
         }
         for (edge, beyond) in edges.iter().enumerate() {
@@ -551,7 +556,7 @@ fn third_corners(
             continue;
         }
         let x = point_of(at);
-        if from_segment(x, p, q) > MOST_LOOKED_AT || turn * orient(p, q, x) < LEAST_AREA {
+        if from_segment(x, p, q) > MOST_LOOKED_AT || turn * orient(p, q, x) < LEAST_FILL_DOUBLED {
             continue;
         }
         let closes = [(at, base.q.0), (base.p.0, at)]
@@ -1002,14 +1007,14 @@ fn boxes(shape: &NavmeshShape) -> Boxes {
 
 // a, b, c are the corners; u, v, w the shares of them.
 #[allow(clippy::many_single_char_names)]
-/// Points spread over a triangle, [`SAMPLE`] apart, seen from above.
+/// Points spread over a triangle, seen from above: at most [`SAMPLE`] apart
+/// along its sides, but for a triangle that [`tested_closely`] says is too
+/// long for that.
 fn samples(corners: &[Point; 3]) -> Vec<[f64; 2]> {
     let [a, b, c] = *corners;
-    let side = [(a, b), (b, c), (c, a)]
-        .iter()
-        .map(|(from, to)| flat(*from, *to))
-        .fold(0.0, f64::max);
-    let steps = (side / SAMPLE).ceil().clamp(1.0, MOST_STEPS);
+    let steps = (longest_side(corners) / SAMPLE)
+        .ceil()
+        .clamp(1.0, MOST_STEPS);
     let whole = steps_to_whole(steps);
     let mut points = Vec::new();
     for along in 0..=whole {
@@ -1025,9 +1030,25 @@ fn samples(corners: &[Point; 3]) -> Vec<[f64; 2]> {
     points
 }
 
+/// The longest side of a triangle, seen from above.
+fn longest_side(corners: &[Point; 3]) -> f64 {
+    let [a, b, c] = *corners;
+    [(a, b), (b, c), (c, a)]
+        .iter()
+        .map(|(from, to)| flat(*from, *to))
+        .fold(0.0, f64::max)
+}
+
+/// Whether the points of [`samples`] lie no further apart than [`SAMPLE`]
+/// over this triangle: not where a side is longer than [`MOST_STEPS`] steps
+/// of it.
+fn tested_closely(corners: &[Point; 3]) -> bool {
+    longest_side(corners) <= MOST_STEPS * SAMPLE
+}
+
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn steps_to_whole(steps: f64) -> u32 {
-    // Between 1 and 24.
+    // Between 1 and MOST_STEPS.
     steps as u32
 }
 
@@ -1182,6 +1203,8 @@ fn near_anchor(slit: &Slit, anchors: &[Anchor], of: impl Fn(AnchorKind) -> bool)
 /// paths are laid, near the land, with nothing solid on it. Where the land
 /// was not read under one of `points` (the places the slit was tried at) or
 /// under a new triangle, it is not: nothing is laid over land nobody knows.
+/// Nor is it where a new triangle is too long for `points` to lie close
+/// enough to find water or missing land between them ([`tested_closely`]).
 fn walkable(
     slit: &Slit,
     ground: &Ground<'_>,
@@ -1192,6 +1215,10 @@ fn walkable(
     if points
         .iter()
         .any(|point| ground.height(world, point[0], point[1]).is_none())
+        || !slit
+            .laid
+            .iter()
+            .all(|laying| tested_closely(&laying.corners))
     {
         return false;
     }
@@ -1579,6 +1606,82 @@ mod tests {
     }
 
     #[test]
+    fn a_long_triangle_is_sampled_as_closely_as_a_short_one() {
+        // A side of 3,000 units: its points lie no further apart than a
+        // short side's (24 steps at most left 125 units between them).
+        let corners = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [0.0, 100.0, 0.0]];
+        let mut along: Vec<f64> = samples(&corners)
+            .iter()
+            .filter(|point| point[1].abs() < 1e-9)
+            .map(|point| point[0])
+            .collect();
+        along.sort_by(f64::total_cmp);
+        assert!(along.len() > 90, "{}", along.len());
+        assert!(
+            along
+                .windows(2)
+                .all(|pair| pair[1] - pair[0] <= SAMPLE + 1e-9)
+        );
+        assert!(tested_closely(&corners));
+        // Longer than a cell: the points cannot lie that close any more.
+        assert!(!tested_closely(&[
+            [0.0, 0.0, 0.0],
+            [5000.0, 0.0, 0.0],
+            [0.0, 100.0, 0.0]
+        ]));
+    }
+
+    /// Two blocks `long` units long from south to north with a slit of 100
+    /// units between them, over two cells of level, dry land that is road.
+    fn long_slit(long: i32) -> Found {
+        let shape = mesh(
+            vec![
+                [0, 0, 0],
+                [1000, 0, 0],
+                [1000, long, 0],
+                [0, long, 0],
+                [1100, 0, 0],
+                [2100, 0, 0],
+                [2100, long, 0],
+                [1100, long, 0],
+            ],
+            vec![[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]],
+        );
+        let mut roads = Roads::new();
+        let mut ground = Vec::new();
+        for y in 0..2 {
+            roads.insert((0, y), vec![255; POINTS * POINTS]);
+            ground.push(GroundCell {
+                worldspace: world(),
+                x: 0,
+                y,
+                heights: vec![0; POINTS * POINTS],
+                water: None,
+            });
+        }
+        run(&shape, &roads, &ground, &[])
+    }
+
+    #[test]
+    fn a_slit_too_long_to_be_tested_closely_is_left() {
+        // Up to a cell's side the slit is tested and closed.
+        let found = long_slit(4000);
+        assert_eq!(found.closed.len(), 1);
+        assert_eq!(found.left, Left::default());
+        // Beyond it the points would lie too far apart to find a pocket of
+        // water or of land nobody read: nothing is laid for a guess.
+        let found = long_slit(5000);
+        assert!(found.closed.is_empty());
+        assert_eq!(
+            found.left,
+            Left {
+                blocked: 1,
+                ..Left::default()
+            }
+        );
+    }
+
+    #[test]
     fn a_triangle_over_the_slit_keeps_it_from_being_called_a_hole() {
         let mut shape = two_blocks(100, 0);
         // A bridge over the slit at the same height.
@@ -1935,7 +2038,14 @@ mod tests {
             vertices in proptest::collection::vec((-3000i32..3000, -3000i32..3000, -200i32..200), 0..14),
             triangles in proptest::collection::vec((0u32..16, 0u32..16, 0u32..16), 0..16),
             links in proptest::collection::vec((0u32..20, 0u32..20), 0..24),
-            coverage in proptest::collection::vec(any::<u8>(), 0..1200),
+            // Road as it comes: a grid of another size (which is ignored, so
+            // there is no road), a whole grid of any shares, or road
+            // everywhere, which is what makes slits be looked for at all.
+            coverage in prop_oneof![
+                proptest::collection::vec(any::<u8>(), 0..1200),
+                proptest::collection::vec(any::<u8>(), POINTS * POINTS),
+                proptest::collection::vec(200u8..=255, POINTS * POINTS),
+            ],
             water in proptest::option::of(-300i32..300),
         ) {
             let count = triangles.len();
@@ -1950,7 +2060,6 @@ mod tests {
             }
             let mut roads = Roads::new();
             roads.insert((0, 0), coverage);
-            roads.insert((0, 0), vec![255; POINTS * POINTS]);
             let found = run(&shape, &roads, &land(water), &[]);
             let mut after = shape.clone();
             let numbers = lay(&mut after, &BTreeSet::new(), &found.closed);

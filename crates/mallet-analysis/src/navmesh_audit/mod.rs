@@ -255,11 +255,14 @@ impl CellAudit {
         self.islands.iter().filter(|island| island.small).count()
     }
 
-    /// Whether anything is damaged that a repair would act on: buried
-    /// triangles or triangles inside an object. Islands are only counted.
+    /// Whether anything is flagged here: buried triangles, triangles
+    /// inside an object or triangles in the air that nothing holds. A repair
+    /// cuts only the first two ([`CellAudit::cuttable`]); the ones in the
+    /// air are flagged and told, and left to the check of the place.
+    /// Islands are only counted.
     #[must_use]
     pub fn is_damaged(&self) -> bool {
-        self.buried() + self.inside() + self.floating() > 0
+        self.meshes.iter().any(MeshAudit::is_damaged)
     }
 }
 

@@ -18,10 +18,10 @@ pub fn interior_key(editor_id: &str) -> String {
 }
 
 /// The finding for the place `place` (see [`exterior_key`] and
-/// [`interior_key`]), if its audit found buried triangles or triangles
-/// inside objects. It is a note: it never counts against the health of a
-/// setup. Islands are named only as how many the official version does not
-/// have.
+/// [`interior_key`]), if its audit found buried triangles, triangles
+/// inside objects or triangles in the air ([`CellAudit::is_damaged`]). It
+/// is a note: it never counts against the health of a setup. Islands are
+/// named only as how many the official version does not have.
 #[must_use]
 pub fn damaged_paths(place: &str, audit: &CellAudit) -> Option<Finding> {
     if !audit.is_damaged() {
@@ -38,6 +38,7 @@ pub fn damaged_paths(place: &str, audit: &CellAudit) -> Option<Finding> {
         .with_arg("place", place)
         .with_arg("buried", number(audit.buried()))
         .with_arg("inside", number(audit.inside()))
+        .with_arg("floating", number(audit.floating()))
         .with_arg("islands", number(audit.new_islands())),
     )
 }

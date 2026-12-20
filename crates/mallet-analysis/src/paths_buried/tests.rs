@@ -286,16 +286,21 @@ fn a_cut_that_costs_a_place_is_not_made() {
     ];
 
     let candidates: Vec<u32> = vec![12, 13, 14, 15, 16];
-    let (taken, needed) = dissolvable(&used, &used[0].id, &candidates, &destinations);
+    let Dissolvable {
+        taken,
+        needed,
+        unproved,
+    } = dissolvable(&used, &used[0].id, &candidates, &destinations);
+    assert_eq!(unproved, 0);
     // The bridge to the bench is needed; the island is nothing anybody
     // reaches (the bench on it is already cut off) and may go.
     assert!(taken.contains(&16), "{taken:?}");
     assert!(!taken.contains(&12), "{taken:?}");
     assert!(needed >= 4, "{needed}");
     // Without a place on the yard nothing is lost by dissolving it all.
-    let (taken, needed) = dissolvable(&used, &used[0].id, &candidates, &[]);
-    assert_eq!(taken, candidates);
-    assert_eq!(needed, 0);
+    let found = dissolvable(&used, &used[0].id, &candidates, &[]);
+    assert_eq!(found.taken, candidates);
+    assert_eq!((found.needed, found.unproved), (0, 0));
 }
 
 #[test]
@@ -315,13 +320,19 @@ fn a_mesh_that_is_not_among_the_paths_read_is_never_approved() {
     // Nothing can be cut out of a mesh that is not there, and paths left as
     // they were prove nothing.
     assert_eq!(dissolved(&used, &unknown, &[0, 1]), None);
-    assert_eq!(dissolvable(&used, &unknown, &[0, 1], &[]), (Vec::new(), 2));
+    // Not proved is its own answer: the paths were not found to need them.
+    let not_proved = Dissolvable {
+        taken: Vec::new(),
+        needed: 0,
+        unproved: 2,
+    };
+    assert_eq!(dissolvable(&used, &unknown, &[0, 1], &[]), not_proved);
     // The same for a version the game does not use.
     let mut unused = used.clone();
     unused[0].used = false;
     let known = unused[0].id.clone();
     assert_eq!(dissolved(&unused, &known, &[0, 1]), None);
-    assert_eq!(dissolvable(&unused, &known, &[0, 1], &[]), (Vec::new(), 2));
+    assert_eq!(dissolvable(&unused, &known, &[0, 1], &[]), not_proved);
 }
 
 #[test]

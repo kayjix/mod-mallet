@@ -13,7 +13,9 @@
 //! floor (a face too steep to walk, if its top is a step from both sides), or
 //! one is made where there is none.
 
+use super::SKY;
 use super::raster::{Heightfield, Span, insert};
+use crate::forest::{join, root};
 
 /// The most columns a gap may be that is bridged.
 const MOST_COLUMNS: i64 = 3;
@@ -30,9 +32,6 @@ const SLACK: i32 = 2;
 /// The fewest floors the smaller of two parts has that are bridged: a floor of a
 /// few columns on a rock or a post is no way to anywhere.
 const LEAST_PART: usize = 8;
-
-/// The sky: the ceiling of the highest span.
-const SKY: i32 = i32::MAX / 4;
 
 /// What a bridge does to one column.
 #[derive(Debug, Clone, Copy)]
@@ -66,7 +65,9 @@ impl Heightfield {
                 }
             }
         }
-        changes.sort_by_key(|(column, fill)| {
+        // One change of a kind per column and height (or span), in a fixed
+        // order.
+        let key = |(column, fill): &(usize, Fill)| {
             (
                 *column,
                 match fill {
@@ -74,16 +75,9 @@ impl Heightfield {
                     Fill::Walk(at) => (1, i64::try_from(*at).unwrap_or(0)),
                 },
             )
-        });
-        changes.dedup_by_key(|(column, fill)| {
-            (
-                *column,
-                match fill {
-                    Fill::Make(height) => (0, i64::from(*height)),
-                    Fill::Walk(at) => (1, i64::try_from(*at).unwrap_or(0)),
-                },
-            )
-        });
+        };
+        changes.sort_by_key(key);
+        changes.dedup_by_key(|change| key(change));
         let mut done = Bridged::default();
         // Applied from the last to the first span of a column so that the
         // places of the spans of earlier changes stay what they were.
@@ -169,8 +163,9 @@ impl Heightfield {
     }
 
     /// What the `gap` columns between two floors (their heights `ends`) need
-    /// to be crossed, or `None` where a character does not fit through. An
-    /// empty list: they are crossed as they are.
+    /// to be crossed: the columns to change. `None` where a character does
+    /// not fit through, and where nothing needs changing (they are crossed
+    /// as they are).
     #[allow(clippy::too_many_arguments)]
     fn cross(
         &self,
@@ -320,41 +315,20 @@ impl Heightfield {
                             let room = ceiling_of(near, i).min(ceiling_of(far, j))
                                 - span.max.max(beyond.max);
                             if room >= agent {
-                                let (a, b) = (
-                                    find(&mut parent, base + i),
-                                    find(&mut parent, other_base + j),
-                                );
-                                if let Some(slot) = parent.get_mut(a) {
-                                    *slot = b;
-                                }
+                                join(&mut parent, base + i, other_base + j);
                             }
                         }
                     }
                 }
             }
         }
-        let part: Vec<usize> = (0..total).map(|number| find(&mut parent, number)).collect();
+        let part: Vec<usize> = (0..total).map(|number| root(&mut parent, number)).collect();
         let mut size: crate::stable::HashMap<usize, usize> = crate::stable::HashMap::default();
         for root in &part {
             *size.entry(*root).or_insert(0) += 1;
         }
         Parts { first, part, size }
     }
-}
-
-/// The part `at` belongs to, in a forest kept as parents.
-fn find(parent: &mut [usize], mut at: usize) -> usize {
-    while let Some(&up) = parent.get(at) {
-        if up == at {
-            break;
-        }
-        let grand = parent.get(up).copied().unwrap_or(up);
-        if let Some(slot) = parent.get_mut(at) {
-            *slot = grand;
-        }
-        at = grand;
-    }
-    at
 }
 
 impl Parts {

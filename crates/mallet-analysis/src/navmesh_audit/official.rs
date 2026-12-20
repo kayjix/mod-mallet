@@ -97,7 +97,9 @@ impl CellAudit {
 }
 
 impl MeshAudit {
-    /// Whether anything is flagged here.
+    /// Whether anything is flagged here: a buried triangle, one inside an
+    /// object or one in the air. The one definition of "damaged";
+    /// [`CellAudit::is_damaged`] asks it of every mesh.
     #[must_use]
     pub fn is_damaged(&self) -> bool {
         !self.buried.is_empty() || !self.inside.is_empty() || !self.floating.is_empty()

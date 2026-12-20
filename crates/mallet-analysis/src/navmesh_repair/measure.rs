@@ -15,6 +15,7 @@ use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden};
 use mallet_core::facts::objects::Place;
 
 use super::generate::{PathIndex, triangle_of};
+use super::limits::STANDS_ON;
 use super::{Built, centroid};
 use crate::contact::Point;
 use crate::walkways::{Ground, Hidden, Surface};
@@ -26,10 +27,6 @@ const BELOW: f64 = 56.0;
 
 /// How far above it: a flat triangle over a hump lies under its top.
 const ABOVE: f64 = 40.0;
-
-/// The steepest face, as the share of its normal that points up, a character
-/// stands on (about 50 degrees): steeper is a wall or a rock face.
-const WALKABLE: f64 = 0.64;
 
 /// Between these heights above a point something solid stands in a
 /// character's body.
@@ -227,7 +224,7 @@ impl<'a> World<'a> {
                 if let Some(height) = super::build::plane_at(&part, x, y) {
                     found.push(Level {
                         height,
-                        walkable: super::upward(part).abs() >= WALKABLE,
+                        walkable: super::upward(part).abs() >= STANDS_ON,
                         object: Some(*index),
                     });
                 }
@@ -518,7 +515,7 @@ pub fn measure(
                 floating,
                 above,
                 blocked: blocked_by.is_some(),
-                steep: super::upward(corners).abs() < WALKABLE,
+                steep: super::upward(corners).abs() < STANDS_ON,
                 sliver: least_angle(&corners) < SLIVER_ANGLE || area < SLIVER_AREA,
                 stands_on,
                 blocked_by,

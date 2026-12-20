@@ -49,6 +49,7 @@ mod ease;
 mod generate;
 mod give_back;
 mod joints;
+pub(crate) mod limits;
 mod measure;
 mod overlap;
 mod pockets;
@@ -57,6 +58,8 @@ mod slits;
 mod step_across;
 mod torn;
 mod trim;
+
+use limits::{MIN_AREA, MIN_UPWARD};
 
 pub use crate::navmesh_gen::Timings;
 pub use build::Built;
@@ -112,13 +115,6 @@ const MIN_SPACING: f64 = 48.0;
 /// How far above or below a path that is already there a new triangle
 /// would lie on it.
 const ON_A_PATH: f64 = 96.0;
-
-/// The least share of a new triangle's slope that points up: about 60
-/// degrees of slope, steeper than characters walk.
-const MIN_UPWARD: f64 = 0.5;
-
-/// New triangles smaller than this, in square game units, are left out.
-const MIN_AREA: f64 = 1.0;
 
 /// Below this, numbers count as zero.
 const EPSILON: f64 = 1e-6;

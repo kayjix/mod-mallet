@@ -14,7 +14,8 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use super::{Floor, Floors, find, to_f64, whole_up};
+use super::{Floor, Floors, SEED_WINDOW, to_f64, whole_up};
+use crate::forest::{join, root};
 use crate::navmesh_gen::Settings;
 use crate::navmesh_gen::raster::Heightfield;
 
@@ -22,12 +23,13 @@ use crate::navmesh_gen::raster::Heightfield;
 const PASSES: usize = 4;
 
 /// How far, in game units, ground may lie from a door and still be the
-/// door's: a triangle that near is given to the door.
-const NEAR_SEED: f64 = 160.0;
+/// door's: a triangle that near is given to the door, so this is the reach
+/// the door triangle is looked for in.
+const NEAR_SEED: f64 = crate::navmesh_gen::DOOR_REACH;
 
 /// How much higher or lower, in game units, ground may lie than a door and
 /// still be the door's.
-const NEAR_SEED_HEIGHT: f64 = 140.0;
+const NEAR_SEED_HEIGHT: f64 = crate::navmesh_gen::DOOR_HEIGHT;
 
 /// How far from an edge a floor taken away must have lain for a way to run
 /// through it, twice the columns, about: a doorway as wide as two radii is a
@@ -54,7 +56,9 @@ pub(crate) struct Joining<'a> {
     /// How far each floor lay from an edge before erosion, twice the columns,
     /// about: a way is made only through floors that were not at one.
     pub(crate) clearance: &'a [u16],
-    /// Floors that no way is made through: left out as a wood.
+    /// Floors left out as a wood: no way runs through one, but for the last
+    /// tries of a door's group. A floor beside a way comes back with it
+    /// whether it was left out as a wood or not (see `one_pass`).
     pub(crate) left_out: &'a [bool],
     /// The doors and markers, in game coordinates.
     pub(crate) seeds: &'a [[f64; 3]],
@@ -141,7 +145,7 @@ impl Floors {
         let mut merged: Vec<usize> = (0..sizes.len()).collect();
         for number in order {
             let roots: Vec<usize> = (0..sizes.len())
-                .map(|each| find(&mut merged, each))
+                .map(|each| root(&mut merged, each))
                 .collect();
             let from = roots.get(number).copied().unwrap_or(number);
             let net = roots.get(main).copied().unwrap_or(main);
@@ -204,7 +208,11 @@ impl Floors {
                 continue;
             };
             // A way one column wide is no polygon to speak of: the floors
-            // beside it, which were taken away too, come back with it.
+            // beside it, which were taken away too, come back with it. That
+            // holds for a floor left out as a wood as well, though the way
+            // itself kept out of the wood: the strip is one column to each
+            // side, and a way that hugs a wood's edge would else be the
+            // sliver this widening is there to prevent.
             for floor in path {
                 let beside = joining
                     .before
@@ -253,8 +261,8 @@ impl Floors {
             };
             // The floors of the door's own spot, with how far they lie.
             let mut near: Vec<(f64, u32)> = Vec::new();
-            for dy in -3..=3 {
-                for dx in -3..=3 {
+            for dy in -SEED_WINDOW..=SEED_WINDOW {
+                for dx in -SEED_WINDOW..=SEED_WINDOW {
                     let Some((first, count)) = self.first_of(column + dx, row + dy) else {
                         continue;
                     };
@@ -290,8 +298,9 @@ impl Floors {
         standing
     }
 
-    /// Puts back the floor `number` and the floors of the columns around it
-    /// that a step can reach from it; their numbers.
+    /// Puts back the floor `number` and every floor of the columns around it
+    /// ([`PATCH`] each way) that lies within a step of its height, whether
+    /// the two were linked or not; their numbers.
     fn stand_back(&mut self, number: u32) -> Vec<u32> {
         let mut patch = vec![number];
         if let Some(base) = self
@@ -367,10 +376,7 @@ impl Floors {
             for beyond in floor.links.iter().flatten() {
                 let other = index(*beyond);
                 if self.all.get(other).is_some_and(|other| other.alive) {
-                    let (a, b) = (find(&mut parent, number), find(&mut parent, other));
-                    if let Some(slot) = parent.get_mut(a) {
-                        *slot = b;
-                    }
+                    join(&mut parent, number, other);
                 }
             }
         }
@@ -381,8 +387,8 @@ impl Floors {
             if !floor.alive {
                 continue;
             }
-            let root = find(&mut parent, number);
-            let known = match number_of.get_mut(root) {
+            let own = root(&mut parent, number);
+            let known = match number_of.get_mut(own) {
                 Some(slot) if *slot != usize::MAX => *slot,
                 Some(slot) => {
                     sizes.push(0);
@@ -707,7 +713,7 @@ mod tests {
                     x,
                     y,
                     floor: 0,
-                    ceiling: super::super::SKY,
+                    ceiling: crate::navmesh_gen::SKY,
                     links: [None; 4],
                     region: 0,
                     alive: dice.next(10) < 6,

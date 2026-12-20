@@ -363,33 +363,60 @@ pub fn lost_by_cut(
     places.len()
 }
 
+/// What [`dissolvable`] says of the triangles of one mesh that were to be
+/// dissolved. Every one of them is in exactly one of the three.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Dissolvable {
+    /// The triangles to dissolve: characters lose no place by it.
+    pub taken: Vec<u32>,
+    /// How many are kept because the paths need them: characters would lose
+    /// a place they reach today.
+    pub needed: usize,
+    /// How many are kept because nothing could be proved: the mesh is not
+    /// among the paths that were read, so no cut could be tried. That is not
+    /// the same as being needed, and is told apart.
+    pub unproved: usize,
+}
+
 /// Which of the `candidates` groups of the mesh `id` may be dissolved
 /// together without characters losing a place they reach with `used`: the
 /// whole set where that costs nothing, else every group alone that costs
-/// nothing. Returns the triangles to dissolve and how many triangles were
-/// kept: because the paths need them, or, where the mesh is not among `used`
-/// and nothing could be proved, all of them.
+/// nothing. Where the mesh is not among `used` nothing is dissolved and
+/// every candidate counts as not proved ([`Dissolvable::unproved`]), never
+/// as needed.
 pub fn dissolvable(
     used: &[NavmeshShape],
     id: &RecordId,
     candidates: &[u32],
     destinations: &[PlacedDestination],
-) -> (Vec<u32>, usize) {
+) -> Dissolvable {
     if candidates.is_empty() {
-        return (Vec::new(), 0);
+        return Dissolvable::default();
     }
     // What a cut of `numbers` costs; `None` where it cannot be made.
     let cost = |numbers: &[u32]| {
         dissolved(used, id, numbers).map(|after| lost_by_cut(used, &after, destinations))
     };
-    let nothing = (Vec::new(), candidates.len());
+    let unproved = Dissolvable {
+        unproved: candidates.len(),
+        ..Dissolvable::default()
+    };
+    let nothing = Dissolvable {
+        needed: candidates.len(),
+        ..Dissolvable::default()
+    };
     let Some(shape) = used.iter().find(|shape| shape.id == *id && shape.used) else {
-        return nothing;
+        return unproved;
     };
     match cost(candidates) {
-        Some(0) => return (candidates.to_vec(), 0),
+        Some(0) => {
+            return Dissolvable {
+                taken: candidates.to_vec(),
+                ..Dissolvable::default()
+            };
+        }
         Some(_) => {}
-        None => return nothing,
+        None => return unproved,
     }
     let mut taken: Vec<u32> = Vec::new();
     for group in groups(shape, candidates) {
@@ -403,7 +430,11 @@ pub fn dissolvable(
         return nothing;
     }
     let needed = candidates.len().saturating_sub(taken.len());
-    (taken, needed)
+    Dissolvable {
+        taken,
+        needed,
+        unproved: 0,
+    }
 }
 
 pub mod bare;

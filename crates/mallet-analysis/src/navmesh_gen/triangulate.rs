@@ -13,6 +13,7 @@ use super::contour::{Corner, Edge};
 use super::field::Floors;
 use super::raster::Heightfield;
 use super::{Seams, Settings};
+use crate::forest::{join, root};
 use crate::tin::Tin;
 
 /// How far, in columns, an inner point keeps from a corner of the
@@ -44,6 +45,40 @@ const SEAM_REACH: f64 = 4.5;
 /// How many columns around an end of an open edge a region's floor may lie to
 /// count as beside it.
 const SEAM_FLOORS: i64 = 4;
+
+/// How much more than a step, in game units, the end of an open edge may lie
+/// above or below a floor and still be beside it. A floor's height is a whole
+/// unit of height ([`Settings::height`], 4 game units) and the paths that
+/// stay lie a little over or under the ground they were laid on; the 8 units
+/// were set with the join of ADR 0119 and never measured for themselves.
+const SEAM_SLACK: f64 = 8.0;
+
+/// The least area, in square game units, of a triangle of the net that is
+/// kept: the least a repair lays
+/// ([`crate::navmesh_repair::limits::MIN_AREA`]), one number for both.
+const LEAST_AREA: f64 = crate::navmesh_repair::limits::MIN_AREA;
+
+/// The corners of `triangle` among `points`, if they are all there.
+fn corners_of(points: &[[f64; 3]], triangle: &[usize; 3]) -> Option<[[f64; 3]; 3]> {
+    Some([
+        *points.get(triangle[0])?,
+        *points.get(triangle[1])?,
+        *points.get(triangle[2])?,
+    ])
+}
+
+/// The height of the triangle `corners` at `x`, `y`, if the point lies in it
+/// seen from above; `total` is what [`crate::tin::orient`] gives for the
+/// corners (twice the area, not 0).
+fn height_at([a, b, c]: &[[f64; 3]; 3], total: f64, x: f64, y: f64) -> Option<f64> {
+    let p = [x, y, 0.0];
+    let (u, v) = (
+        crate::tin::orient(*b, *c, p) / total,
+        crate::tin::orient(*c, *a, p) / total,
+    );
+    let w = 1.0 - u - v;
+    (!(u < 0.0 || v < 0.0 || w < 0.0)).then(|| u * a[2] + v * b[2] + w * c[2])
+}
 
 /// What lies beyond one edge of a generated triangle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,7 +252,6 @@ fn one(
         }
         polygons.push(polygon);
     }
-    let corners = points.len();
     // Points inside, every few columns.
     let every = settings.sample.max(1);
     let gap = GAP * cell;
@@ -345,17 +379,13 @@ fn one(
             .triangles()
             .into_iter()
             .filter(|triangle| {
-                let corners: Vec<[f64; 3]> = triangle
-                    .iter()
-                    .filter_map(|corner| tin.points.get(*corner).copied())
-                    .collect();
-                let [a, b, c] = corners.as_slice() else {
+                let Some([a, b, c]) = corners_of(&tin.points, triangle) else {
                     return false;
                 };
-                if crate::tin::orient(*a, *b, *c) / 2.0 < 1.0 {
+                if crate::tin::orient(a, b, c) / 2.0 < LEAST_AREA {
                     return false;
                 }
-                if far_too_steep(*a, *b, *c, settings) {
+                if far_too_steep(a, b, c, settings) {
                     return false;
                 }
                 let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
@@ -409,7 +439,6 @@ fn one(
         }
         triangles.push(renumbered);
     }
-    let _ = corners;
     // What lies beyond each edge.
     let mut edge_of: HashMap<(usize, usize), usize> = HashMap::default();
     for (number, triangle) in triangles.iter().enumerate() {
@@ -442,7 +471,6 @@ fn one(
             sides
         })
         .collect();
-    let _: HashSet<usize> = HashSet::default();
     Some(RegionMesh {
         cell: (0, 0),
         region,
@@ -508,11 +536,7 @@ fn off_the_ground(
         .map(|point| (whole(point[0] / 3.0), whole(point[1] / 3.0)))
         .collect();
     for triangle in kept {
-        let corners: Vec<[f64; 3]> = triangle
-            .iter()
-            .filter_map(|corner| points.get(*corner).copied())
-            .collect();
-        let [a, b, c] = corners.as_slice() else {
+        let Some([a, b, c]) = corners_of(points, triangle) else {
             continue;
         };
         let low = [a[0].min(b[0]).min(c[0]), a[1].min(b[1]).min(c[1])];
@@ -523,7 +547,7 @@ fn off_the_ground(
             (((high[1] - low[1]) / (2.0 * cell)).ceil()).clamp(1.0, 7.0),
         ];
         let mut worst: Option<(f64, [f64; 3])> = None;
-        let total = crate::tin::orient(*a, *b, *c);
+        let total = crate::tin::orient(a, b, c);
         let mut row = 0.0;
         while row <= steps[1] {
             let mut column = 0.0;
@@ -531,16 +555,9 @@ fn off_the_ground(
                 let x = low[0] + (high[0] - low[0]) * (column + 0.5) / (steps[0] + 1.0);
                 let y = low[1] + (high[1] - low[1]) * (row + 0.5) / (steps[1] + 1.0);
                 column += 1.0;
-                let p = [x, y, 0.0];
-                let (u, v) = (
-                    crate::tin::orient(*b, *c, p) / total,
-                    crate::tin::orient(*c, *a, p) / total,
-                );
-                let w = 1.0 - u - v;
-                if u < 0.0 || v < 0.0 || w < 0.0 {
+                let Some(here) = height_at(&[a, b, c], total, x, y) else {
                     continue;
-                }
-                let here = u * a[2] + v * b[2] + w * c[2];
+                };
                 let Some(ground) = ground_at(field, floors, region, x, y, here) else {
                     continue;
                 };
@@ -589,16 +606,12 @@ fn split_steep(
         if stays.contains(&triangle) {
             continue;
         }
-        let corners: Vec<[f64; 3]> = triangle
-            .iter()
-            .filter_map(|corner| tin.points.get(*corner).copied())
-            .collect();
-        let [a, b, c] = corners.as_slice() else {
+        let Some([a, b, c]) = corners_of(&tin.points, &triangle) else {
             continue;
         };
         let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
-        if crate::tin::orient(*a, *b, *c) / 2.0 >= 1.0
-            && far_too_steep(*a, *b, *c, settings)
+        if crate::tin::orient(a, b, c) / 2.0 >= LEAST_AREA
+            && far_too_steep(a, b, c, settings)
             && inside(polygons, middle)
         {
             all.push((triangle, true));
@@ -649,11 +662,7 @@ fn split_steep(
         if inside_part.get(&part).is_none_or(|parts| parts.len() < 2) {
             continue;
         }
-        let corners: Vec<[f64; 3]> = triangle
-            .iter()
-            .filter_map(|corner| tin.points.get(*corner).copied())
-            .collect();
-        let [a, b, c] = corners.as_slice() else {
+        let Some([a, b, c]) = corners_of(&tin.points, triangle) else {
             continue;
         };
         let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
@@ -668,29 +677,6 @@ fn split_steep(
         }
     }
     found
-}
-
-/// The part `at` belongs to, in a forest kept as parents.
-fn root(parent: &mut [usize], mut at: usize) -> usize {
-    while let Some(&up) = parent.get(at) {
-        if up == at {
-            break;
-        }
-        let grand = parent.get(up).copied().unwrap_or(up);
-        if let Some(slot) = parent.get_mut(at) {
-            *slot = grand;
-        }
-        at = grand;
-    }
-    at
-}
-
-/// Joins the parts of `a` and `b`.
-fn join(parent: &mut [usize], a: usize, b: usize) {
-    let (x, y) = (root(parent, a), root(parent, b));
-    if let Some(slot) = parent.get_mut(x) {
-        *slot = y;
-    }
 }
 
 /// The height of the ground of `region` at `x`, `y` that lies nearest to
@@ -736,14 +722,10 @@ pub(crate) fn fidelity(
     let mut covered: HashSet<(usize, i64, i64, i32)> = HashSet::default();
     for mesh in meshes {
         for triangle in &mesh.triangles {
-            let corners: Vec<[f64; 3]> = triangle
-                .iter()
-                .filter_map(|corner| mesh.vertices.get(*corner).copied())
-                .collect();
-            let [a, b, c] = corners.as_slice() else {
+            let Some([a, b, c]) = corners_of(&mesh.vertices, triangle) else {
                 continue;
             };
-            let total = crate::tin::orient(*a, *b, *c);
+            let total = crate::tin::orient(a, b, c);
             if total.abs() < 1e-9 {
                 continue;
             }
@@ -758,17 +740,10 @@ pub(crate) fn fidelity(
                 for column in first.0..=last.0 {
                     let x = field.origin[0] + (to_f64(column) + 0.5) * cell;
                     let y = field.origin[1] + (to_f64(row) + 0.5) * cell;
-                    let p = [x, y, 0.0];
-                    let (u, v) = (
-                        crate::tin::orient(*b, *c, p) / total,
-                        crate::tin::orient(*c, *a, p) / total,
-                    );
-                    let w = 1.0 - u - v;
-                    if u < 0.0 || v < 0.0 || w < 0.0 {
+                    let Some(here) = height_at(&[a, b, c], total, x, y) else {
                         continue;
-                    }
+                    };
                     stats.columns += 1;
-                    let here = u * a[2] + v * b[2] + w * c[2];
                     let nearest = floors
                         .column(column, row)
                         .iter()
@@ -821,7 +796,7 @@ fn seam_points_by_region(
     let mut beside: Vec<Vec<usize>> = vec![Vec::new(); floors.regions.len()];
     let mut assigned: HashSet<(usize, usize)> = HashSet::default();
     let mut regions_of: HashMap<usize, Vec<usize>> = HashMap::default();
-    let climb = settings.climb + 8.0;
+    let climb = settings.climb + SEAM_SLACK;
     for (number, point) in seams.points.iter().enumerate() {
         let Some((column, row)) = field.column_at(point[0], point[1]) else {
             continue;

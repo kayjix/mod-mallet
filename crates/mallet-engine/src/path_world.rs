@@ -617,8 +617,11 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
             .filter(|(number, _)| !freed.contains(number))
             .copied()
             .collect();
-        let (taken, needed) =
-            paths_buried::dissolvable(&used, &id, &candidates, &read.destinations);
+        let paths_buried::Dissolvable {
+            taken,
+            needed,
+            unproved,
+        } = paths_buried::dissolvable(&used, &id, &candidates, &read.destinations);
         let mods_own = not_the_games(read, &id, &found.serving);
         if !mods_own.is_empty() {
             serving.insert(id.clone(), mods_own);
@@ -638,6 +641,7 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
                 protected: count(found.protected.saturating_sub(freed.len())),
                 protected_by: protected_by(&refused),
                 needed: count(needed),
+                unproved: count(unproved),
                 dissolved: count(taken.len()),
                 cut: cut_corners(read.near.navmeshes.get(*index), &taken),
             },

@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mallet_analysis::navmesh_audit::anchors_of_placed;
 use mallet_analysis::paths_buried::parts::{PartMesh, dead_parts};
-use mallet_analysis::paths_buried::{self, Buried, Protection};
+use mallet_analysis::paths_buried::{self, Buried, Protection, floating};
 use mallet_core::facts::navmeshes::{Beyond, GroundCell};
 use mallet_core::paths_between::PathLocation;
 
@@ -141,6 +141,9 @@ fn census(options: &ScanOptions, location: &PathLocation) {
             found = with_objects(options, &read, index, &found, &protection)
                 .unwrap_or_else(|| found.held_back());
         }
+        // As the check does: a net on the sea floor is never cut, nor freed
+        // by a link, so the census does not count it among the dead parts.
+        floating::swim_guard(&read.near, index, &mut found);
         founds.push((index, found));
     }
     let list: Vec<PartMesh<'_>> = founds
