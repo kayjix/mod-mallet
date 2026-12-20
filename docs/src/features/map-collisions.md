@@ -42,11 +42,17 @@ objects), `objects/passages.rs` (passages), `doors.rs` (stacked doors) and
   Swapped means the mod's version places another base object, another model,
   where the game has it (`Moved::base`, Lux Via's wooden bridges at
   Honningbrew). The game's own versions of those objects are read in a
-  second pass. A duplicate or an overlap with such an object is reported
-  only if the change causes it (`caused_by_moving`); a touch only if the two
+  second pass. A duplicate or an overlap with a **moved** object is reported
+  only if the move causes it (`caused_by_moving`); a touch only if the two
   did not already touch as the game has them (`touched_as_placed_by_the_game`).
   Both compare the game's version: its base where the mod swapped it, at the
-  game's place; the game's model is read for that.
+  game's place; the game's model is read for that. A **swapped** object
+  counts as the swapper's part for every clash it has now, also with what
+  another mod built against the game's version (a guard tower standing on
+  the game's stone bridge, where Lux Via made it a wooden one): the swap
+  changed what the tower stands in (rule R7, `GameVersion::Placed`'s
+  swapped flag). Before 2026-12-20 such a clash was dropped as "there as the
+  game has it", and the bridge showed no collision under JK's towers.
 - **Such an object keeps its record.** A spot or passage part names the
   object by its record, under the game's plugin (`Skyrim.esm:03AC46`), and
   the side it counts as separately (`SpotPart::plugin`, Lux Via). So hiding
@@ -351,12 +357,12 @@ and installed on the patch page.
   stands in where it cannot be read. Nothing of it ships with Mod Mallet.
 - **Objects of the game brought back** (`restores.ts`, ADR 0117): keeping
   one side's version also takes back, as the decision `restore:<plugin>|<id>`,
-  the other side's change of the objects of the game the kept side relies
-  on and of those that are the other side's own parts there
+  the other side's change of the objects of the game in the passage
   (`passageRestores`): the version the game would use without the other
-  side. A tick *Restore the game's objects too* turns this off (remembered,
-  `mallet.bringBack`); unticking it on a passage kept takes its versions
-  back out. Keeping **the game's version** (`keepPassage(..., "game")`)
+  side (every object of the game the other side changed in the passage,
+  needed or not, rule R7; there is no tick to turn it off: a passage is
+  decided as a whole, and *Both* or *Undo* is the way out). Keeping **the
+  game's version** (`keepPassage(..., "game")`)
   hides every part of both sides whose fate is *go*, gives every spot the
   second plugin, and takes every object of the game the passage names back
   to the version without both. Keeping both takes nothing back. A passage
@@ -699,9 +705,13 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   other", "Across each other") and place, its state, the day of a visit in
   the game that found it fine, and the one decision bar at the top of the
   middle column: *Keep A* · *Both* · *Keep B* · the game's icon with
-  *Original game* (the place as the game had it), with *Undecide* beside it
-  where something is decided (it opens the passage's spots and the parts
-  decided with it again, and what it brought back goes). There is no
+  *Original game* (the place as the game had it), with *Undo: Keep Lux Via*
+  (named after what is decided, `undoOf`) as a visible link beside it where
+  something is decided. It takes back exactly what the last decision of the
+  passage changed (rule R8, `undoDecision` in `undo-decision.ts`, kept per
+  passage while the window is open); where none is known (decided in an
+  earlier visit) it opens the passage's spots and the parts decided with it
+  again, and what it brought back goes. There is no
   second place for the decision: the view's bar has no switch of versions,
   and *Decide this pair as a whole* is not offered at a passage, because
   deciding the passage is the pair's decision here. Pointing at a choice
@@ -714,11 +724,13 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   named under the head ("Keeping this version leaves 6 parts of Lux Via
   standing, as the game relies on them: LuxVia_WRJorvaskr01BackPorch01 ×2 ·
   drawn from afar, …", each with a locate mark); looking decides nothing.
-  The tick *Restore the game's objects too* sits right under the bar (its
-  second row, `more`), only where a version would bring something back; its
-  tooltip says what it does: keeping one version also puts back the game's
-  own objects the other mod changed or switched off (the stone bridge its
-  towers stand on), and unticking leaves them as the other mod has them.
+  **The gist first.** What a decision did is one line (how many objects of
+  the game are back, how many parts of the other side are hidden, what
+  stays) with *Highlight all* beside it; the entries are folded under
+  *Details (N)*, which never opens by itself, each with a locate mark that
+  shows that object in the view (a model's file name stands for it, not a
+  record's editor ID). The line of a pointed-at choice names at most three
+  of the objects it would bring back and counts the rest.
   **The side columns** are a spot's: the mod's name, one row for all its
   parts here, then its parts grouped by name (*Plank ×7*) in a list that
   scrolls inside the column. Every row has an eye and a locate mark. The eye
@@ -766,7 +778,7 @@ collision on the map opens here.
 ## Rules a passage and a spot keep
 
 These hold whichever way a part is hidden and whichever list, head or view
-asks; tests carry the number (`test/map-collision-rules.test.ts`).
+asks; tests carry the number (`test/map-collision-rules.test.ts`; R7 and R8 also in `test/passage-whole.test.ts`).
 
 - **R1. Keeping a side of a passage decides every spot of it.** The spots
   of the passage all get the other side as their choice, also a spot that
@@ -798,6 +810,45 @@ asks; tests carry the number (`test/map-collision-rules.test.ts`).
   and the decision are the same function (`keptVersion`), so what the view
   leaves out is what the patch hides.
 
+- **R6. The reading follows what is hidden, at every single change.** A spot
+  reads as decided for a plugin when every part of that plugin there that
+  the patch may hide is hidden or stands on purpose, and as both kept when
+  none is hidden (`decisionAt` in `patch.ts`; what the patch does is
+  `choiceAt`, hiding never follows the reading). An explicit *Both*
+  followed by hiding a side's parts by hand reads as that side going when
+  all of them are hidden, else as *custom*: neither open nor decided (the
+  passage's head says "decided, with exceptions", the spot counts as open
+  in the lists). A spot decided against one plugin with the other side hidden
+  in part reads as custom too; both sides hidden entirely stays the
+  decision (the game's version is made so). A passage reads as the game's
+  version only when every part that may go and nothing keeps standing is
+  hidden (`keptAsTheGame` in `passage-choices.ts`), not when half of
+  each side is.
+- **R7. A passage is decided as a whole.** *Keep A*: everything of B in the
+  passage goes and what B took from or changed in the game comes back (A
+  plus the original game: `passageRestores`, every game object B changed
+  in it, A's own version where A changed it too). *Keep B* the same
+  mirrored. *Original game*: both mods' parts go and every game object
+  either changed comes back. *Both*: nothing is hidden and nothing is taken
+  back. What the game relies on stays and is named (R3). A game object whose
+  base a mod swapped counts for collisions as that mod's part, so the
+  passage names it and *Keep B* brings its stone back.
+- **R8. Every decision can be undone, exactly.** The head of a decided
+  passage carries a visible *Undo: …* named after the decision, and the
+  outcome note one too. It puts back every choice the decision changed
+  (hidden parts shown again, versions taken back) and nothing else that
+  changed since (`undoDecision`, `canUndoDecision`). A game object brought
+  back one by one is taken back to the mod's version by
+  `useModVersionAgain` (the card's *Use Lux Via's version again*, package
+  E2 draws the button).
+  Where the exact undo is not available (the decision was made in an
+  earlier visit, or a choice it changed was changed since), the button
+  says *Reopen this passage* and does what it says: every spot is open
+  again and the choices of its parts are forgotten.
+  A spot that reads *custom* (decided, then hand-hidden: `decisionAt`
+  undefined) is still decided: Take every suggestion, the pairs' rules and
+  the count of open spots read `choiceAt` and leave it alone.
+
 ## Rules and limits
 
 - A box is not a model. Where a model cannot be read (missing, over 200,000
@@ -811,7 +862,8 @@ asks; tests carry the number (`test/map-collision-rules.test.ts`).
 - Within one mod, contacts are taken as intended and never reported; so are
   pairs whose authors knew of each other.
 - The game's objects as shipped are not compared with mods' objects; only
-  what a mod moved counts.
+  what a mod moved or swapped counts (a swapped one for all its clashes, a
+  moved one only where the move causes it).
 - A symmetric model turned by half a turn is not called built twice.
 - Door thresholds are a heuristic: a door moved more than 70 cm or turned
   across is not found unless both lead to the same place; then it is
@@ -910,10 +962,9 @@ not known to be right, or not built yet:
 - An object of the game that a mod moved stays where the mod put it when
   the other mod is kept; putting it back where the game had it would be a
   move, which no decision offers yet.
-- An object of the game that a mod swapped stays as the mod made it when
-  the other mod is kept, and the game's version is not drawn beside it: the
-  card only says so. Bringing back the game's version is a choice of its
-  own, made on the object's card or for a whole passage (ADR 0117). Objects of the game a mod switched off are known to
+- Keeping a side at a **spot** (not a whole passage) hides the other side's
+  parts and brings no game object back; that is done for a whole passage,
+  or on the object's card (ADR 0117, rule R7). Objects of the game a mod switched off are known to
   the scan but not shown.
 - Decisions made before 2026-11-29 that hid an object of the game under
   its mover's name (`object:lux via.esp|…`) name no part any more and hide
@@ -1060,4 +1111,6 @@ not known to be right, or not built yet:
 - 2026-12-20 (P12a): `Collisions.tsx` is split into the modules above without a change in what it does. At a spot the hold-back while where characters walk is not known now also covers the *hide in this passage* entry of a side's menu and the keys that hide a side (they cannot go round the disabled buttons), and the wand's *hide near* button is held back, with the reason in its tip, while the ties of the objects it takes could not be read. The preview of a passage's version is not drawn from ties or walks that are not known, and a walks answer that could not be read counts every part as walked on instead of none. The preview of what stays at a passage no longer turns an unknown walks answer into "not asked". One list of the kinds, worst first (the ranking is derived from it), one cell size and one set of name helpers are shared by the pages.
 - 2026-12-20 (P15): the head of an opened passage (`collisions-passage-head.tsx`) and the worklist toolbar (`collisions-toolbar.tsx`) are modules of their own, without a change of behaviour; the rule of when the hide keys, the menu entry, the decision bar and the hide-near button hold back is one pure function (`hide-gate.ts`, tested): walks unknown holds back all of them, ties unknown also the hide-near button. While the walks or the ties of an opened passage are not known, the list of what stays is empty (the head says which could not be read) instead of counting every part as walked on. The notice of unknown ties names the plugins that could not be read (`AnchorsAnswer`) at the spot, the wand, the move pane, Review and the passage head (`tiedIn` returns them). While they are only being asked, the head shows the checking line instead of an empty list. Keeping one door of a merge is refused, with the notice, where the ties of its doors could not be read (they were read as "no quest names a door"). Take every suggestion and the single-object lookup of the object card still count an unknown lookup without naming plugins.
 - 2026-12-20 (P16): the moves of what goes along with a moved object are not remembered where the call failed (the next view asks again; nothing is drawn as carried meanwhile); the things of an earlier area or scan are forgotten when another area is shown or the view goes. A model shape whose indices point past its own corners, or are not whole triangles, is skipped and not drawn with corner 0; the occupancy grid of a model samples each triangle at half a cell per axis, so thin or long triangles in flat boxes are no longer missed. The check lists of the checked marks are made once per report, ignored set and patch. The notice of unreadable ties after *Take every suggestion* names the plugins that could not be read (`take-every.ts` uses the anchors answer), and the object card of a place to sit or work says so instead of "found by its kind". The tab of dependencies of a mod is offered only where the mod has a plugin in the load order. The key of a duel is built in one place (`duelKey`).
+- 2026-12-20 (E1): a passage is decided as a whole (R6 to R8). A spot's reading follows what is hidden in fact (`decisionAt` over `choiceAt`): an explicit *Both* followed by hand-hiding no longer reads "both kept". The tick *Restore the game's objects too* is gone: keeping a side brings back every game object the other side changed in the passage, and *Original game* reads only when every part that may go is hidden. The passage head has a visible, named *Undo* that takes back exactly the decision; the line of a decision says the gist with *Highlight all* and folds its entries. A swapped game object counts for collisions as the swapper's part also against what was built on the game's version (the Lux Via bridge under JK's towers).
+- 2026-12-20 (E1, review): a spot that reads *custom* is not open: what decides for the user (Take every suggestion, the questions, the pairs' rules, the open count, pins) reads `choiceAt`, only displays read `decisionAt`. The passage's undo button says *Reopen this passage* where it cannot take back exactly. Not measured: how many spots the swapped-object rule adds on the real setup (a mod swapping many bases, e.g. retextures, may add some; to be read from `reference-places`). A decision at a single spot still brings no game object back; the bridge comes back through the passage decision. The names in the list of what comes back are model or game names, not human names.
 - 2026-12-20 (C1): the rules a passage and a spot keep are written down (R1 to R5) and tested. Keeping a side of a passage decides every spot of it, also those holding a part the game relies on (it used to leave them open, so a passage of ten spots read 2 of 10 decided after *Keep*): such a part is marked as standing on purpose and no choice hides it. A spot reads as decided from its parts hidden by any means (`decisionAt`, one reading for every page: list, health, head, patch book), with plugin names compared without regard to case. The notes of what a pointed-at choice would do are an overlay over the view, not lines under the bar, so pointing no longer moves the view. The sample has a passage of four spots, one with a part the game ties in (`dev/sample-api.ts`). The hover preview lists at most six entries and counts the rest. *Take every suggestion* decides spots holding a part that stays too (it left them open). Not reproduced: the Honningbrew buildings not recognised and the hand-hidden cart at Markarth Stables (see open points).

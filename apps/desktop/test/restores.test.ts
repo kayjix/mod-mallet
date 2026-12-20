@@ -120,9 +120,6 @@ test("keeping the towers' version brings back the stone bridge they stand on", (
   // The bridge mod's own parts go; the game's bridge is never hidden.
   assert.ok(hidden(next).has(matchKey(frame.object)));
   assert.ok(!hidden(next).has(matchKey(bridge.object)));
-  // Unticked, the wooden bridge stays.
-  const without = keepPassage({}, spots, cluster, null, 1, new Set(), false);
-  assert.equal(restoreOf(without, bridge.object), null);
 });
 
 test("keeping the bridge mod's version or both takes nothing back", () => {
@@ -227,7 +224,7 @@ test("the views draw the version taken back, leave out one switched off and add 
   assert.equal(added.objects[1]?.plugin, GAME);
 });
 
-test("keeping one side leaves a nearby game object nothing of it needs; the game's version brings it back", () => {
+test("R7 keeping one side brings back every game object the other side changed there, needed or not", () => {
   const wall = { plugin: GAME, localId: 0x99 };
   const lone = {
     ...passage,
@@ -241,7 +238,8 @@ test("keeping one side leaves a nearby game object nothing of it needs; the game
       },
     ],
   };
-  assert.equal(passageRestores(lone as never, 1).length, 0);
+  assert.equal(passageRestores(lone as never, 1).length, 1);
+  assert.equal(passageRestores(lone as never, 0).length, 0, "the kept side's own change stays");
   assert.equal(passageRestores(lone as never, "game").length, 1);
   assert.ok(mayKeepWithoutAsking(1));
   assert.ok(!mayKeepWithoutAsking("game"));

@@ -22,7 +22,7 @@ import { withMoves } from "./moves.ts";
 import type { NavmeshProposal } from "./navmesh-automation.ts";
 import type { PairArea } from "./pair-areas.ts";
 import { type RuleHit, ruleOf } from "./pair-rules.ts";
-import { chooseSpot, decisionAt, matchKey, type PatchChoices, spotKey } from "./patch.ts";
+import { choiceAt, chooseSpot, matchKey, type PatchChoices, spotKey } from "./patch.ts";
 import { withOffers } from "./path-repairs.ts";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
@@ -354,7 +354,7 @@ export function keepBothAtMoved(
       if (
         key !== null &&
         parts.some((part) => moved.has(matchKey(part.object))) &&
-        decisionAt(next, item.finding, key, parts) === undefined
+        choiceAt(next, item.finding, key, parts) === undefined
       ) {
         next = chooseSpot(next, key, null);
       }

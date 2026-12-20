@@ -184,14 +184,12 @@ export const cellOf = (passage: MapPassage) =>
   passage.location.type === "interior" ? passage.location.cell : null;
 
 /**
- * The versions that keeping `keep` of `passage` takes back. For one side:
- * the objects of the game the other side changed that the kept side's parts
- * stand on, hang from or are set into, that stand in the kept side's way,
- * or that are the other side's parts themselves, as the game would have them without the other side. For the
- * game's version: every object of the game either side changed, as the
- * game has it without both. An object of the game the other side switched
- * off nearby, that nothing of the kept side needs, stays as it is unless
- * the game's version is kept.
+ * The versions that keeping `keep` of `passage` takes back (rule R7: the
+ * kept side plus the original game). For one side: every object of the
+ * game the other side changed in the passage, as the game would have it
+ * without the other side; where the kept side changed it too, the kept
+ * side's version stays. For the game's version: every object of the game
+ * either side changed, as the game has it without both.
  */
 export function passageRestores(
   passage: MapPassage,
@@ -204,14 +202,7 @@ export function passageRestores(
   const cell = cellOf(passage);
   return games.flatMap((game) => {
     const back = keep === "game" ? game.original : game.keep[keep];
-    const needed =
-      keep === "game" ||
-      game.reliedOn[keep] ||
-      (game.inTheWay?.[keep] ?? false) ||
-      (passage.parts[keep === 0 ? 1 : 0] ?? []).some(
-        (part) => matchKey(part.object) === matchKey(game.object),
-      );
-    return back === null || back === undefined || !needed
+    return back === null || back === undefined
       ? []
       : [{ object: game.object, restore: restoreFrom(game, back, cell), game }];
   });

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { decidedOf, decisionsOf } from "../src/decisions.ts";
 import type { MapSpot, RenderedFinding } from "../src/generated/rendered-report";
 import { collisionSpots } from "../src/health.ts";
-import { keptVersion, passageFacts } from "../src/passage-choices.ts";
+import { keptAsTheGame, keptVersion, passageFacts } from "../src/passage-choices.ts";
 import {
   chooseObject,
   chooseSpotHiding,
@@ -313,4 +313,68 @@ test("R1 a bridge whose every part of the side given up stands is decided and li
     );
   }
   assert.equal(result.stays.length, 3, "all three parts are listed as standing");
+});
+
+test("R6 an explicit Both followed by hiding one side's parts by hand reads as that side going", () => {
+  const both = { [keyOf(wallSpot)]: null } as PatchChoices;
+  assert.equal(readAt(both, wallSpot), null, "both kept, nothing hidden: both kept");
+  // The user hides the town mod's wall by hand: the list may no longer say "both kept".
+  const hand = chooseObject(both, townWall.object, true);
+  assert.equal(readAt(hand, wallSpot), TOWN);
+  // The same through the one reading every page uses.
+  const snapshot = decisionsOf({ choices: hand, spots: spots as never });
+  assert.equal(snapshot.decisionOf(wallSpot as never), TOWN);
+});
+
+test("R6 an explicit Both with only some of a side's parts hidden reads as custom, not as decided", () => {
+  const twoParts = spotAt([wall, townWall, rib]);
+  const key = keyOf(twoParts);
+  const hand = chooseObject({ [key]: null } as PatchChoices, townWall.object, true);
+  // Half of the town mod's parts are hidden: neither both kept nor the town mod gone.
+  assert.equal(decisionAt(hand, twoParts.finding, key, twoParts.parts as never), undefined);
+  const decided = decidedOf([{ spot: twoParts as never, finding: twoParts.finding }], hand);
+  assert.equal(decided.type, "mixed", "told as an exception, not as open and not as decided");
+  // What the patch does is unchanged: the hand-hidden part stays hidden.
+  assert.ok(
+    hiddenKeysOf(new Map([[twoParts.finding, [twoParts as never]]]), hand).has(
+      matchKey(townWall.object),
+    ),
+  );
+});
+
+test("R6 a spot decided against one side with the other side hidden in part by hand reads as custom", () => {
+  const spot = spotAt([wall, beam, townWall]);
+  const key = keyOf(spot);
+  const against = { [key]: TOWN } as PatchChoices;
+  assert.equal(decisionAt(against, spot.finding, key, spot.parts as never), TOWN);
+  // One of the house mod's two parts is hidden as well: not one decision any more.
+  const more = chooseObject(against, wall.object, true);
+  assert.equal(decisionAt(more, spot.finding, key, spot.parts as never), undefined);
+  // The patch still hides what it hid (the effect is not the reading).
+  assert.ok(
+    hiddenKeysOf(new Map([[spot.finding, [spot as never]]]), more).has(matchKey(townWall.object)),
+  );
+  // Both sides hidden entirely is the game's version and stays the decision.
+  const game = chooseObject(more, beam.object, true);
+  assert.equal(decisionAt(game, spot.finding, key, spot.parts as never), TOWN);
+});
+
+test("R6 a passage reads as the game's version only when every part that may go is hidden", () => {
+  const goes = (choices: PatchChoices) =>
+    keptAsTheGame(
+      passage as never,
+      choices,
+      (object) => hidden(choices).has(matchKey(object)),
+      null,
+    );
+  assert.equal(goes({}), false);
+  // Half of each side hidden by hand: not the game's version.
+  const half = chooseObject(chooseObject({}, wall.object, true), townWall.object, true);
+  assert.equal(goes(half), false);
+  // Every part that may go is hidden (the bowl may not go; the game ties the rib in but with no facts known it must go too).
+  let every: PatchChoices = {};
+  for (const one of [wall, beam, post, townWall, rib, cart]) {
+    every = chooseObject(every, one.object, true);
+  }
+  assert.equal(goes(every), true);
 });

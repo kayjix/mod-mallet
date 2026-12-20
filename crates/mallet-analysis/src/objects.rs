@@ -346,8 +346,12 @@ enum GameVersion<'a> {
     /// placement is compared. There the game has nothing to collide with.
     Nothing,
     /// An object of the game that a mod moved or swapped, where the game
-    /// puts it and as the game's base.
-    Placed(Box<PlacedObject>, &'a BaseObject),
+    /// puts it and as the game's base. The flag says the mod swapped the
+    /// base for another one (another model): then the object counts as the
+    /// mod's own part for every clash it has now, also with what other mods
+    /// built against the game's version (a tower on the game's stone bridge,
+    /// where a mod made it a wooden one).
+    Placed(Box<PlacedObject>, &'a BaseObject, bool),
 }
 
 impl<'a> GameVersion<'a> {
@@ -356,12 +360,12 @@ impl<'a> GameVersion<'a> {
         let Some(from) = solid.object.moved.as_ref().and_then(|moved| moved.from) else {
             return Self::AsItStands;
         };
-        let base = match solid
+        let swapped = solid
             .object
             .moved
             .as_ref()
-            .and_then(|moved| moved.base.as_ref())
-        {
+            .and_then(|moved| moved.base.as_ref());
+        let base = match swapped {
             None => solid.base,
             Some(id) => match bases.get(id) {
                 Some(base) if base.solid => *base,
@@ -377,6 +381,7 @@ impl<'a> GameVersion<'a> {
                 ..solid.object.clone()
             }),
             base,
+            swapped.is_some(),
         )
     }
 
@@ -389,14 +394,14 @@ impl<'a> GameVersion<'a> {
         match self {
             Self::AsItStands => Some(now.clone()),
             Self::Nothing => None,
-            Self::Placed(object, base) => Solid::new(object, base),
+            Self::Placed(object, base, _) => Solid::new(object, base),
         }
     }
 
     /// The game's base where it is not the one standing now.
     fn base(&self) -> Option<&'a BaseObject> {
         match self {
-            Self::Placed(_, base) => Some(base),
+            Self::Placed(_, base, _) => Some(base),
             Self::AsItStands | Self::Nothing => None,
         }
     }
@@ -497,13 +502,18 @@ fn suggest_hiding(found: &mut [Found], smaller: &str) {
 /// Whether a clash that involves an object of the game that a mod moved
 /// or swapped comes from the change: as the game has it, it would not
 /// clash. The game's objects as shipped are not compared, so a clash that
-/// was there before is not the mod's doing.
+/// was there before is not the mod's doing, unless the mod swapped the
+/// object's base: what stood against the game's model then meets another.
 fn caused_by_moving(a: &Solid<'_>, b: &Solid<'_>, bases: &Bases<'_>) -> bool {
     [(a, b), (b, a)]
         .into_iter()
         .all(|(changed, other)| match GameVersion::of(changed, bases) {
-            GameVersion::AsItStands | GameVersion::Nothing => true,
-            GameVersion::Placed(object, base) => Solid::new(&object, base)
+            // A swapped base is the mod's change however the game's own base
+            // stood: what was built against it clashes with the new model.
+            GameVersion::AsItStands | GameVersion::Nothing | GameVersion::Placed(_, _, true) => {
+                true
+            }
+            GameVersion::Placed(object, base, false) => Solid::new(&object, base)
                 .is_none_or(|solid| clash(&solid, other).is_none_or(|clash| clash == Clash::Touch)),
         })
 }
@@ -1527,13 +1537,35 @@ mod tests {
     }
 
     #[test]
-    fn a_clash_that_was_there_with_the_games_base_is_not_the_swappers() {
-        // The game's house already stood in Hamlet's house.
+    fn what_another_mod_built_against_the_games_base_clashes_with_the_swapped_one() {
+        // The game's house stood in Hamlet's house already, as Hamlet built
+        // it. Village swaps the house for a tower (another model): the tower
+        // is Village's part now, and it clashes with what Hamlet built.
         let facts = facts(
             two_mods(),
             vec![
                 swapped(HOUSE, TOWER, [5000, 9000, 0]),
                 placed("Hamlet.esp", 1, HOUSE, [5000, 9000, 0], 0),
+            ],
+        );
+        let context = Context::new(&facts, &NoModSource);
+        let [spot] = context.collisions().spots.as_slice() else {
+            panic!("expected one spot, got {:?}", context.collisions().spots);
+        };
+        assert!(
+            spot.parts
+                .iter()
+                .any(|part| part.object.plugin == "Skyrim.esm" && part.plugin == "Village.esp")
+        );
+    }
+
+    #[test]
+    fn a_swapped_object_that_does_not_reach_another_mods_part_is_not_reported() {
+        let facts = facts(
+            two_mods(),
+            vec![
+                swapped(HOUSE, TOWER, [5000, 9000, 0]),
+                placed("Hamlet.esp", 1, HOUSE, [9000, 9000, 0], 0),
             ],
         );
         assert_eq!(findings(&facts), Vec::new());

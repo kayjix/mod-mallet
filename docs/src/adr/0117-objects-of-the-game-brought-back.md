@@ -52,7 +52,7 @@ shows it.
    switched off (`TakenBack`). A side's plugins never include the game's
    own, and a third plugin's version (the Unofficial Skyrim Special Edition
    Patch's fix) stays where neither side changed the object after it.
-3. **Three choices for a passage, and keeping both.** Keeping one side's
+3. **Three choices for a passage, and keeping both** (since 2026-12-20 there is no tick: keeping a side always brings back every game object the other side changed in the passage; see the book, rule R7). Keeping one side's
    version hides the other's parts as before and, unless the user unticks
    *Bring back what it stands on*, takes back the other side's change of
    the objects of the game the kept side stands on, and of those that are

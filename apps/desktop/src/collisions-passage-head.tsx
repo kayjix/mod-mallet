@@ -11,11 +11,14 @@ import { PassageHead, type PassageOutcome, type PassageVersion } from "./passage
 import { chooseObject, matchKey, type PatchChoices } from "./patch";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
+import { undoDecision } from "./undo-decision";
 
 /** What the last decision of a passage did, with the choices before it for the undo. */
 export interface PassageOutcomeNote {
   done: PassageOutcome;
   before: PatchChoices;
+  /** The choices the decision made, to take back exactly what it changed. */
+  after: PatchChoices;
 }
 
 /** What keeping one version of the passage would leave and bring back. */
@@ -42,8 +45,6 @@ export interface PassageHeadBlockProps {
   previewed: PassagePreview | null;
   /** Whether the passage is kept as the game has it. */
   gameKept: boolean;
-  bringBack: boolean;
-  onBringBack: (on: boolean) => void;
   onHideAnyway: (objects: ObjectRef[]) => void;
   onKeep: (side: PassageSide) => void;
   onVersion: (version: PassageVersion) => void;
@@ -51,6 +52,8 @@ export interface PassageHeadBlockProps {
   lookedAway: ReadonlySet<string>;
   setLookedAway: (next: ReadonlySet<string>) => void;
   onUndecide: () => void;
+  /** Whether the undo brings back exactly the earlier choices; else it only reopens the passage. */
+  undoExact: boolean;
   checkedDay: number | null;
   notFine: NotFineMark | null;
   /** What could not be read, with how to ask again; null when nothing failed. */
@@ -88,8 +91,6 @@ export function PassageHeadBlock(props: PassageHeadBlockProps) {
               }
         }
         gameKept={props.gameKept}
-        bringBack={props.bringBack}
-        onBringBack={props.onBringBack}
         onHideAnyway={props.onHideAnyway}
         onKeep={props.onKeep}
         onLook={props.onVersion}
@@ -110,11 +111,12 @@ export function PassageHeadBlock(props: PassageHeadBlockProps) {
           onShow: (objects) => setPatchChoices(shared.show(objects)),
         }}
         onUndecide={props.onUndecide}
+        undoExact={props.undoExact}
         checkedDay={props.checkedDay}
         notFine={props.notFine}
         onUndo={() => {
           if (outcome !== null) {
-            setPatchChoices(outcome.before);
+            setPatchChoices(undoDecision(choices, outcome.before, outcome.after));
             setOutcome(null);
           }
         }}

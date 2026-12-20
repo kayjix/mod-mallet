@@ -55,3 +55,10 @@
   align-items: center;
   gap: 4px;
 }
+
+/* A list folded away until the user opens it: the line above it says the gist. */
+.passage-folded summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted, inherit);
+}

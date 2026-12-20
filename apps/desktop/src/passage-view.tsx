@@ -19,8 +19,9 @@ import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { AreaObjects } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { MapPassage, ObjectRef, RenderedReport } from "./generated/rendered-report";
-import { LocateButton } from "./locate";
+import { LocateButton, locate } from "./locate";
 import { NotFineSign } from "./not-fine-mark";
+import { readableName } from "./part-groups";
 import type { PassageSide, RestoredObject, StayingPart } from "./passage-choices";
 import { type StayWhy, usePassageTexts } from "./passage-texts";
 import { usePassageTitle } from "./passages";
@@ -35,8 +36,8 @@ import { Notice } from "./ui/notice";
 import { OverflowMenu } from "./ui/overflow-menu";
 import "./passage-view.css";
 import { GameIcon } from "./game-icon";
-import { type PassageKeep, passageRestores } from "./restores";
-import { ToggleChip, UndoButton } from "./ui/kit";
+import type { PassageKeep } from "./restores";
+import { UndoButton } from "./ui/kit";
 import { Eye } from "./view-tools";
 
 /**
@@ -284,8 +285,6 @@ export function PassageHead({
   checking = false,
   previewed,
   gameKept,
-  bringBack,
-  onBringBack,
   onHideAnyway,
   onKeep,
   onLook,
@@ -293,6 +292,7 @@ export function PassageHead({
   onUndo,
   onHideAgain,
   onUndecide,
+  undoExact,
   checkedDay,
   notFine,
   up,
@@ -313,9 +313,6 @@ export function PassageHead({
   previewed: { side: PassageKeep; stays: StayingPart[]; restored: RestoredObject[] } | null;
   /** Whether the passage is kept as the game has it (ADR 0117). */
   gameKept: boolean;
-  /** Whether keeping one version brings back what it stands on. */
-  bringBack: boolean;
-  onBringBack: (on: boolean) => void;
   /** Hides parts that stayed, as the user asks. */
   onHideAnyway: (objects: ObjectRef[]) => void;
   /** Keeps one side's version (0 or 1), both (null), or the game's. */
@@ -330,6 +327,8 @@ export function PassageHead({
   onHideAgain: () => void;
   /** Takes the whole passage's decision back: its spots and parts are open again. */
   onUndecide: () => void;
+  /** Whether the undo brings back exactly the earlier choices; else the button reopens the passage. */
+  undoExact: boolean;
   /** The day a visit in the game found the passage fine, if one did. */
   checkedDay: number | null;
   /** What a visit in the game found not fine at the passage, if it did. */
@@ -340,7 +339,7 @@ export function PassageHead({
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const p = usePassageTexts();
   const r = useReviewTexts();
-  const { t: r2, lang } = useSession();
+  const { lang } = useSession();
   const g = gameCheckTexts[lang];
   const collisionsBars = collisionsBarTexts[lang];
   const title = usePassageTitle();
@@ -360,8 +359,6 @@ export function PassageHead({
         : undefined;
   const other = (side: PassageKeep) =>
     side === "game" ? p.both(names[0], names[1]) : names[side === 0 ? 1 : 0];
-  // Whether a version would bring anything back: else the tick says nothing.
-  const canBringBack = passageRestores(passage, 0).length + passageRestores(passage, 1).length > 0;
   const facts = [
     p.sides(names[0], passage.parts[0].length, names[1], passage.parts[1].length),
     p.spots(cluster.spots.length),
@@ -459,17 +456,20 @@ export function PassageHead({
             undecide={
               decided.type === "open" && !gameKept
                 ? null
-                : { label: r2.workReset, onClick: onUndecide, inside: true }
-            }
-            more={
-              canBringBack && (
-                <ToggleChip
-                  on={bringBack}
-                  onChange={onBringBack}
-                  label={p.bringBack}
-                  hint={p.bringBackHint}
-                />
-              )
+                : {
+                    label: undoExact
+                      ? p.undoOf(
+                          kept === 0 || kept === 1
+                            ? collisionsBars.keep(names[kept])
+                            : kept === null
+                              ? collisionsBars.both
+                              : kept === "game"
+                                ? p.keepGame
+                                : state,
+                        )
+                      : p.reopen,
+                    onClick: onUndecide,
+                  }
             }
           />
           {up !== null && up !== undefined && <div className="spot-up">{up}</div>}
@@ -486,26 +486,31 @@ export function PassageHead({
               tone="warning"
               row
               actions={
-                stays.some((part) => part.fate === "careful" || part.fate === "walked") && (
-                  <button
-                    type="button"
-                    className="small"
-                    title={p.hideAnywayHint}
-                    onClick={() =>
-                      onHideAnyway(
-                        stays
-                          .filter((part) => part.fate === "careful" || part.fate === "walked")
-                          .map((part) => part.object),
-                      )
-                    }
-                  >
-                    {p.hideAnyway}
-                  </button>
-                )
+                <>
+                  <HighlightAll objects={stays.map((part) => part.object)} />
+                  {stays.some((part) => part.fate === "careful" || part.fate === "walked") && (
+                    <button
+                      type="button"
+                      className="small"
+                      title={p.hideAnywayHint}
+                      onClick={() =>
+                        onHideAnyway(
+                          stays
+                            .filter((part) => part.fate === "careful" || part.fate === "walked")
+                            .map((part) => part.object),
+                        )
+                      }
+                    >
+                      {p.hideAnyway}
+                    </button>
+                  )}
+                </>
               }
             >
               <p>{p.stays(stays.length, other(kept))}</p>
-              <StayList stays={stays} passage={passage} segments={segments} />
+              <Folded count={stays.length}>
+                <StayList stays={stays} passage={passage} segments={segments} />
+              </Folded>
             </Notice>
           )}
           {!pending && outcome !== null && (
@@ -515,6 +520,9 @@ export function PassageHead({
               row
               actions={
                 <>
+                  {outcome.restored.length > 0 && (
+                    <HighlightAll objects={outcome.restored.map(({ object }) => object)} />
+                  )}
                   {outcome.side !== null && outcome.byHand.length > 0 && (
                     <button type="button" className="small" onClick={onHideAgain}>
                       {p.hideAgain}
@@ -540,6 +548,11 @@ export function PassageHead({
                   outcome.byHand.length > 0 &&
                   ` ${p.byHand(outcome.byHand.length, names[outcome.side])}`}
               </p>
+              {outcome.restored.length > 0 && (
+                <Folded count={outcome.restored.length}>
+                  <RestoredList restored={outcome.restored} />
+                </Folded>
+              )}
             </Notice>
           )}
         </div>
@@ -587,8 +600,51 @@ export function PassageHead({
 }
 
 /**
+ * Locates every one of `objects` in the view at once: the gist of a list
+ * (how many, where) before any of its entries is looked at.
+ */
+function HighlightAll({ objects }: { objects: readonly ObjectRef[] }) {
+  const p = usePassageTexts();
+  return (
+    <button
+      type="button"
+      className="small quiet"
+      disabled={objects.length === 0}
+      onClick={() => locate(objects)}
+    >
+      {p.highlightAll}
+    </button>
+  );
+}
+
+/** A list of entries folded away: it shows how many, and never opens by itself. */
+function Folded({ count, children }: { count: number; children: ReactNode }) {
+  const p = usePassageTexts();
+  return (
+    <details className="passage-folded">
+      <summary>{p.details(count)}</summary>
+      {children}
+    </details>
+  );
+}
+
+/** The objects of the game a decision brought back, by name, each with a mark that shows it in the view. */
+function RestoredList({ restored }: { restored: RestoredObject[] }) {
+  return (
+    <ul className="passage-stays">
+      {restored.map(({ object, restore, game }) => (
+        <li key={matchKey(object)}>
+          <span>{readableName(restore.name || game.name)}</span>
+          <LocateButton objects={[object]} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * The line that names the objects of the game a version brings back,
- * grouped by name, and whose change of them goes.
+ * grouped by name (the first few), and whose change of them goes.
  */
 function bringsBackLine(p: ReturnType<typeof usePassageTexts>, restored: RestoredObject[]): string {
   const counts = new Map<string, number>();
@@ -597,7 +653,9 @@ function bringsBackLine(p: ReturnType<typeof usePassageTexts>, restored: Restore
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const names = [...counts]
+    .slice(0, PREVIEW_NAMES)
     .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
+    .concat(counts.size > PREVIEW_NAMES ? [`+ ${counts.size - PREVIEW_NAMES}`] : [])
     .join(", ");
   const by = [...new Set(restored.map(({ restore }) => pluginName(restore.by)))].join(", ");
   return p.bringsBack(restored.length, names, by);
@@ -646,6 +704,9 @@ export function stayWhyOf(part: StayingPart): StayWhy {
 
 /** How many entries of the stays the pointed-at preview lists before it counts the rest. */
 const PREVIEW_ENTRIES = 6;
+
+/** How many names of objects brought back the pointed-at preview says before it counts the rest. */
+const PREVIEW_NAMES = 3;
 
 /**
  * The parts of a passage that stay although their side was given up,

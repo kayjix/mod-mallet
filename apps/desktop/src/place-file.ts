@@ -19,7 +19,7 @@ import type {
 import { CELL } from "./map-places.ts";
 import { type Move, movesOf } from "./moves.ts";
 import {
-  decisionAt,
+  choiceAt,
   matchKey,
   type PatchChoices,
   spotKey,
@@ -290,7 +290,7 @@ export function takeBackSpot(choices: PatchChoices, spot: MapSpot): PatchChoices
   const key = spotKey(spot);
   let next = key === null ? { ...choices } : undecideSpot(choices, key);
   delete next[spot.finding];
-  if (decisionAt(next, spot.finding, key, spot.parts ?? []) !== undefined) {
+  if (choiceAt(next, spot.finding, key, spot.parts ?? []) !== undefined) {
     next = withoutObjectKeys(
       next,
       new Set((spot.parts ?? []).map((part) => matchKey(part.object))),
@@ -311,7 +311,7 @@ export function decisionSource(
   if (spot.finding in choices) {
     return "pair";
   }
-  return decisionAt(choices, spot.finding, key, spot.parts ?? []) === undefined ? null : "parts";
+  return choiceAt(choices, spot.finding, key, spot.parts ?? []) === undefined ? null : "parts";
 }
 
 /** How many things at the place are still open for the user. */

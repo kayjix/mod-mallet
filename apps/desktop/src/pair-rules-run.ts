@@ -10,7 +10,7 @@ import type { Api } from "./api";
 import type { RenderedReport } from "./generated/rendered-report";
 import { sideOfMod } from "./pair-areas.ts";
 import { preferredIn, type RuleHit } from "./pair-rules.ts";
-import { chooseSpot, decisionAt, type PatchChoices, spotKey } from "./patch.ts";
+import { choiceAt, chooseSpot, type PatchChoices, spotKey } from "./patch.ts";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
 import type { TakeResult } from "./take-suggestions.ts";
@@ -23,7 +23,7 @@ export function keepBothAt(choices: PatchChoices, places: readonly Cluster[]): P
       const key = spotKey(item.spot);
       if (
         key !== null &&
-        decisionAt(next, item.spot.finding, key, item.spot.parts ?? []) === undefined
+        choiceAt(next, item.spot.finding, key, item.spot.parts ?? []) === undefined
       ) {
         next = chooseSpot(next, key, null);
       }

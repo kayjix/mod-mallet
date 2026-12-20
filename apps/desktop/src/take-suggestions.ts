@@ -11,9 +11,9 @@ import { isTheGamesOwn } from "./game-plugins.ts";
 import type { MapPassage, MapSpot, ObjectRef } from "./generated/rendered-report";
 import { fateOf, type PartFacts, type StayingPart } from "./passage-choices.ts";
 import {
+  choiceAt,
   chooseObject,
   chooseSpot,
-  decisionAt,
   goesWithSide,
   hiddenAt,
   matchKey,
@@ -268,7 +268,7 @@ export function takeSuggestions(input: {
       return (
         key !== null &&
         !pinned.has(key) &&
-        decisionAt(next, spot.finding, key, spot.parts ?? []) === undefined
+        choiceAt(next, spot.finding, key, spot.parts ?? []) === undefined
       );
     });
     if (open.length === 0) {

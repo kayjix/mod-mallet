@@ -65,6 +65,7 @@ import {
   keptVersion,
   type PassageSide,
   passageFacts,
+  keptAsTheGame as readsAsTheGame,
   sideParts,
   staying,
   unnamedParts,
@@ -78,7 +79,6 @@ import {
   chooseSpotHiding,
   decisionAt,
   forgetObjects,
-  goesWithSide,
   matchKey,
   type Pair,
   type PatchChoices,
@@ -87,13 +87,7 @@ import {
   undecideSpot,
 } from "./patch";
 import { hiddenWithoutConflict } from "./provenance";
-import {
-  passageRestores,
-  restoresOf,
-  takesBack,
-  withoutPassageRestores,
-  withRestores,
-} from "./restores";
+import { restoresOf, withoutPassageRestores } from "./restores";
 import { type Cluster, collisionClusters } from "./review-clusters";
 import {
   laterDay,
@@ -116,6 +110,7 @@ import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { EmptyState } from "./ui/kit";
 import { Notice } from "./ui/notice";
+import { canUndoDecision, undoDecision } from "./undo-decision";
 import { useGuarded } from "./use-guarded";
 import { useMarkings } from "./view-tools";
 import { useWalkedState, type WalkQuery, walkedOn } from "./walkways";
@@ -346,10 +341,6 @@ export function Collisions({
   const [version, setVersion] = useState<PassageVersion>("now");
   // The parts of the passage the view leaves out for a look, by their keys: nothing is decided.
   const [lookedAway, setLookedAway] = useState<ReadonlySet<string>>(new Set());
-  // Whether keeping one version brings back what it stands on (ADR 0117).
-  const [bringBack, setBringBack] = useState(() =>
-    remembered("mallet.bringBack", true, (value) => value !== "off"),
-  );
   const [passageLayer, setPassageLayer] = useState<AreaLayer | null>(null);
   const [passageArea, setPassageArea] = useState<AreaObjects | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another passage starts as it is now.
@@ -648,6 +639,8 @@ export function Collisions({
   // it for the undo, and whether one waits for what the game ties in.
   const [outcome, setOutcome] = useState<PassageOutcomeNote | null>(null);
   const [deciding, setDeciding] = useState(false);
+  // What the last decision of each passage changed, by the passage's key, for its Undo.
+  const made = useRef(new Map<string, { before: PatchChoices; after: PatchChoices }>());
   // What the last batch of suggestions taken did, with the choices before
   // it for the undo, and whether one is being taken.
   const [taken, setTaken] = useState<{ result: TakeResult; before: PatchChoices } | null>(null);
@@ -764,7 +757,6 @@ export function Collisions({
           side,
           facts: passageFacts(passage, tied, walked),
           hiddenOf: (next) => shared.whatIf(next).hiddenKeys,
-          bringBack,
         });
   };
   // What the view shows of a choice of the bar while it is pointed at: the
@@ -776,17 +768,7 @@ export function Collisions({
       openedPassage === null || version === "now" || tiesNow === null || passageWalked === null
         ? null
         : versionOf(openedPassage, version, tiesNow, passageWalked, choices),
-    [
-      openedPassage,
-      version,
-      tiesNow,
-      passageWalked,
-      choices,
-      passageSegments,
-      passageArea,
-      shared,
-      bringBack,
-    ],
+    [openedPassage, version, tiesNow, passageWalked, choices, passageSegments, passageArea, shared],
   );
   /**
    * Keeps one side's version of a whole passage, or both: what the game
@@ -805,11 +787,14 @@ export function Collisions({
         return;
       }
       setPatchChoices(kept.choices);
+      // What this decision changed, so that Undo takes back exactly that (rule R8).
+      made.current.set(cluster.key, { before, after: kept.choices });
       setVersion("now");
       setLookedAway(new Set());
       setPreview(new Set());
       setOutcome({
         before,
+        after: kept.choices,
         done: {
           key: cluster.key,
           side,
@@ -851,55 +836,24 @@ export function Collisions({
     }
   };
   /**
-   * Whether a passage is kept as the game has it (ADR 0117): most parts of
-   * both sides that may go are hidden (what the game ties in may stay), and
-   * what the game's version brings back is back.
+   * Whether a passage reads as kept as the game has it (ADR 0117, rule R6):
+   * every part that may go is hidden, and the game's objects are back.
    */
-  const keptAsTheGame = (passage: MapPassage) => {
-    const gone = (side: 0 | 1) => {
-      const going = passage.parts[side].filter((part) => part.hideable && goesWithSide(part));
-      const hidden = going.filter((part) => shared.isHidden(part.object)).length;
-      return hidden > 0 && hidden * 2 >= going.length;
-    };
-    const back =
-      passageRestores(passage, "game").length === 0 || takesBack(choices, passage, "game");
-    return gone(0) && gone(1) && back;
-  };
-  /**
-   * Turns bringing back what a kept version stands on on or off (ADR 0117),
-   * for the passages kept from now on, and for this one where one side's
-   * version is kept.
-   */
-  const changeBringBack = (cluster: Cluster, on: boolean) => {
-    setBringBack(on);
-    remember("mallet.bringBack", on ? "on" : "off");
-    const passage = cluster.passage?.passage;
-    if (passage === undefined || keptAsTheGame(passage)) {
-      return;
-    }
-    // The side kept: the other side's parts that may go are mostly hidden,
-    // its own are not (a decision with spots held open counts too).
-    const share = (side: 0 | 1) => {
-      const going = passage.parts[side].filter((part) => part.hideable && goesWithSide(part));
-      const hidden = going.filter((part) => shared.isHidden(part.object)).length;
-      return going.length === 0 ? 0 : hidden / going.length;
-    };
-    const side =
-      share(1) >= 0.5 && share(0) === 0 ? 0 : share(0) >= 0.5 && share(1) === 0 ? 1 : null;
-    if (side === null) {
-      return;
-    }
-    setPatchChoices(
-      on
-        ? withRestores(choices, passageRestores(passage, side))
-        : withoutPassageRestores(choices, passage),
+  const keptAsTheGame = (passage: MapPassage) =>
+    readsAsTheGame(
+      passage,
+      choices,
+      shared.isHidden,
+      tiesNow !== null && passageWalked !== null
+        ? passageFacts(passage, tiesNow, passageWalked)
+        : null,
     );
-  };
   /**
    * Takes a whole passage's decision back: its spots are open again, and
    * the parts decided on their own with it, and what it brought back, go.
    */
   const undecidePassage = (cluster: Cluster) => {
+    made.current.delete(cluster.key);
     const passage = cluster.passage?.passage;
     let next = choices;
     for (const { key } of cluster.spots) {
@@ -914,6 +868,26 @@ export function Collisions({
     setPatchChoices(next);
     setOutcome(null);
     setVersion("now");
+  };
+  /**
+   * Takes the last decision of a passage back exactly (rule R8): the choices
+   * it changed go back as they were, the rest stays; where none is known
+   * (the decision was made in an earlier visit), the passage is open again.
+   */
+  const undoIsExact = (cluster: Cluster) => {
+    const last = made.current.get(cluster.key);
+    return last !== undefined && canUndoDecision(choices, last.before, last.after);
+  };
+  const undoPassage = (cluster: Cluster) => {
+    const last = made.current.get(cluster.key);
+    if (last !== undefined && undoIsExact(cluster)) {
+      made.current.delete(cluster.key);
+      setPatchChoices(undoDecision(choices, last.before, last.after));
+      setOutcome(null);
+      setVersion("now");
+      return;
+    }
+    undecidePassage(cluster);
   };
   /** Hides the parts of a passage's side given up that stayed, as the user asks. */
   const hideAnyway = (objects: ObjectRef[]) => {
@@ -1348,14 +1322,13 @@ export function Collisions({
                             openedPassage.passage !== undefined &&
                             keptAsTheGame(openedPassage.passage.passage)
                           }
-                          bringBack={bringBack}
-                          onBringBack={(on) => changeBringBack(openedPassage, on)}
                           onHideAnyway={hideAnyway}
                           onKeep={(side) => keepWhole(openedPassage, side)}
                           onVersion={setVersion}
                           lookedAway={lookedAway}
                           setLookedAway={setLookedAway}
-                          onUndecide={() => undecidePassage(openedPassage)}
+                          onUndecide={() => undoPassage(openedPassage)}
+                          undoExact={undoIsExact(openedPassage)}
                           checkedDay={checkedOfSpots(
                             openedPassage.spots.map((member) => member.key),
                           )}
