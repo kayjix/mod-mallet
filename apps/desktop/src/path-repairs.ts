@@ -171,7 +171,18 @@ export function useProof(navmesh: string): PathProof | undefined {
   return proofs.get(navmesh.toLowerCase());
 }
 
-/** Whether a read-back proves its repair: written as planned, something lost reached again, nothing lost. */
+/** Whether the read-back could compare the places characters walk to; a proof from before the field says yes. */
+export function reachChecked(proof: PathProof): boolean {
+  return proof.reachChecked !== false;
+}
+
+/** Whether a read-back proves its repair: written as planned, the places compared, something lost reached again, nothing lost. */
 export function isProven(proof: PathProof): boolean {
-  return proof.written && proof.asPlanned && proof.restored.length > 0 && proof.newlyLost === 0;
+  return (
+    proof.written &&
+    proof.asPlanned &&
+    reachChecked(proof) &&
+    proof.restored.length > 0 &&
+    proof.newlyLost === 0
+  );
 }

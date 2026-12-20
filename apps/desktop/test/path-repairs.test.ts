@@ -120,6 +120,9 @@ test("a read-back proves a repair only when written as planned and nothing is lo
   assert.equal(isProven({ ...proof, newlyLost: 1 }), false);
   assert.equal(isProven({ ...proof, restored: [] }), false);
   assert.equal(isProven({ ...proof, written: false }), false);
+  // The places not compared: nothing is proven, whatever the lists say.
+  assert.equal(isProven({ ...proof, reachChecked: false }), false);
+  assert.equal(isProven({ ...proof, reachChecked: true }), true);
 });
 
 test("paths to build are ticked in advance only where the generator rated them good", async () => {

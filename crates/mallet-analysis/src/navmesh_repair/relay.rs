@@ -256,7 +256,11 @@ pub fn relay_thorough(
     }
     // Parts of the paths that the cut left behind with no way to the rest
     // get the way the old paths had (`pockets`); what that gives back can
-    // cut off another part, so this looks again, a few times.
+    // cut off another part, so this looks again, a few times. What may be
+    // given back is the first pass's answer in every round: it depends on
+    // the region and on what stands there, not on what a pass laid, and a
+    // later pass would only leave out what is kept already, which the way
+    // back still has to cross.
     for _ in 0..POCKET_ROUNDS {
         let more = pockets::reconnect(near, &built, &found.allowed);
         let before_keep = keep.len();

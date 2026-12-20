@@ -81,9 +81,11 @@ impl Analysis for ObjectsWithoutPaths {
 
     fn run(&self, context: &Context<'_>) -> Vec<Finding> {
         let unlaid = context.paths_unlaid();
-        let mut by_plugin: BTreeMap<&str, (u32, u32, Vec<&str>)> = BTreeMap::new();
+        let mut by_plugin: BTreeMap<&str, (u32, u32, Vec<&str>, u32)> = BTreeMap::new();
         for place in &unlaid.places {
             let entry = by_plugin.entry(place.plugin.as_str()).or_default();
+            // What could not be measured is told, not counted as none.
+            entry.3 = entry.3.saturating_add(place.unmeasured);
             entry.0 = entry
                 .0
                 .saturating_add(u32::try_from(place.objects.len()).unwrap_or(u32::MAX));
@@ -95,13 +97,14 @@ impl Analysis for ObjectsWithoutPaths {
         }
         by_plugin
             .into_iter()
-            .map(|(plugin, (objects, metres, places))| {
+            .map(|(plugin, (objects, metres, places, unmeasured))| {
                 plugin_finding(context, plugin)
                     .with_arg("plugin", plugin)
                     .with_arg("count", i64::try_from(places.len()).unwrap_or(i64::MAX))
                     .with_arg("objects", i64::from(objects))
                     .with_arg("metres", i64::from(metres))
                     .with_arg("places", examples(places, EXAMPLE_LIMIT))
+                    .with_arg("unmeasured", i64::from(unmeasured))
             })
             .collect()
     }

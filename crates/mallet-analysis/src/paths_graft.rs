@@ -1964,7 +1964,15 @@ fn bucket(x: f64, y: f64) -> (i64, i64) {
 pub(crate) struct Buckets {
     triangles: Vec<[Point; 3]>,
     squares: HashMap<(i64, i64), Vec<usize>>,
+    /// Triangles too wide to sort into squares ([`MOST_SQUARES_WIDE`]).
+    /// Every question looks at each of them, so none is ever left out.
+    wide: Vec<usize>,
 }
+
+/// How many squares a triangle may span each way and still be sorted into
+/// them. A wider one is kept in a list every question reads in full: it
+/// costs time, never an answer.
+const MOST_SQUARES_WIDE: i64 = 64;
 
 impl Buckets {
     pub(crate) fn add(&mut self, corners: [Point; 3]) {
@@ -1974,8 +1982,12 @@ impl Buckets {
         let index = self.triangles.len();
         let (low, high) = flat_box(&corners);
         let (from, to) = (bucket(low[0], low[1]), bucket(high[0], high[1]));
-        // A triangle wider than a few cells is damage, not paths.
-        if to.0 - from.0 > 64 || to.1 - from.1 > 64 {
+        self.triangles.push(corners);
+        // A triangle wider than a few cells is damage more often than
+        // paths, but it still lies where it lies: it is asked every time
+        // and not sorted into thousands of squares.
+        if to.0 - from.0 > MOST_SQUARES_WIDE || to.1 - from.1 > MOST_SQUARES_WIDE {
+            self.wide.push(index);
             return;
         }
         for x in from.0..=to.0 {
@@ -1983,7 +1995,12 @@ impl Buckets {
                 self.squares.entry((x, y)).or_default().push(index);
             }
         }
-        self.triangles.push(corners);
+    }
+
+    /// How many triangles are too wide to be sorted into squares.
+    #[cfg(test)]
+    pub(crate) fn wide(&self) -> usize {
+        self.wide.len()
     }
 
     /// Whether one of the triangles lies under or over `point`, seen from
@@ -1996,6 +2013,7 @@ impl Buckets {
             .get(&bucket(point[0], point[1]))
             .into_iter()
             .flatten()
+            .chain(&self.wide)
             .filter_map(|index| self.triangles.get(*index))
             .any(|corners| {
                 contains(corners, point[0], point[1])
@@ -2012,8 +2030,17 @@ impl Buckets {
         }
         let (low, high) = flat_box(corners);
         let (from, to) = (bucket(low[0], low[1]), bucket(high[0], high[1]));
-        if to.0 - from.0 > 64 || to.1 - from.1 > 64 {
-            return false;
+        if self
+            .wide
+            .iter()
+            .filter_map(|index| self.triangles.get(*index))
+            .any(|other| overlap(corners, other))
+        {
+            return true;
+        }
+        if to.0 - from.0 > MOST_SQUARES_WIDE || to.1 - from.1 > MOST_SQUARES_WIDE {
+            // Too wide to walk its squares: every triangle is asked.
+            return self.triangles.iter().any(|other| overlap(corners, other));
         }
         let mut seen: BTreeSet<usize> = BTreeSet::new();
         for x in from.0..=to.0 {

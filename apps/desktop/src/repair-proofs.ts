@@ -5,7 +5,7 @@
 // same way, as the engine's `RepairProof::proven` counts.
 
 import type { PathProof, RepairProof, WrittenPatch } from "./generated/written-patch";
-import { isProven } from "./path-repairs.ts";
+import { isProven, reachChecked } from "./path-repairs.ts";
 
 /** The kinds of repair a read-back covers; the repairs between mods first. */
 export const PROOF_KINDS = [
@@ -55,7 +55,7 @@ function betweenRow(proof: PathProof): ProofRow {
     proven: isProven(proof),
     lost: [],
     lostCount: proof.newlyLost,
-    reachChecked: true,
+    reachChecked: reachChecked(proof),
   };
 }
 

@@ -462,7 +462,7 @@ The game keeps an invisible net on the ground of every place, which characters u
 
 - Severity: Warning
 - Confidence: likely
-- Message arguments: `plugin`, `count`, `objects`, `metres`, `places`
+- Message arguments: `plugin`, `count`, `objects`, `metres`, `places`, `unmeasured`
 
 The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A mod that builds something should change that net, so that characters walk around its walls and up onto its floors. This mod placed its things without doing so. Characters then try to walk straight through a wall or a rock, stop in front of it, or never step onto a deck or a floor the mod added.
 

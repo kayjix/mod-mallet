@@ -405,7 +405,9 @@ pub fn repaired_navmeshes(
 
 /// The versions the game uses of the meshes in `near` with the paths over
 /// `hidden` repaired (ADR 0058), for following where characters go (ADR
-/// 0059). Triangles taken out stay, leading nowhere.
+/// 0059). Triangles taken out stay, leading nowhere. The same repair as the
+/// one written ([`navmesh_repair::repair_swimming`]), which differs from it
+/// only by the water flags of new triangles, and a shape carries none.
 pub(crate) fn repaired_shapes(
     near: &NearHidden,
     hidden: &[Hidden<'_>],

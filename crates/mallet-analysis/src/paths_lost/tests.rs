@@ -395,3 +395,58 @@ fn a_repair_that_holds_in_part_says_what_is_still_lost() {
         None
     );
 }
+
+/// A mesh beside the strip, of its own: one square by `plugin`.
+fn beside(local_id: u32, plugin: &str, used: bool) -> NavmeshShape {
+    NavmeshShape {
+        id: id("skyrim.esm", local_id),
+        used,
+        ..strip(plugin, 1, used)
+    }
+}
+
+#[test]
+fn the_diagnosis_and_the_check_of_a_repair_take_the_same_meshes_around() {
+    // 0x20: the game's version and a mod's, which the game uses. 0x21: a
+    // mod's, and the plugin of paths over it. 0x22: versions none of which
+    // the game uses (its last one could not be read). 0x23: only the plugin
+    // of paths has it.
+    let shapes = [
+        beside(0x20, "Skyrim.esm", false),
+        beside(0x21, "Skyrim.esm", false),
+        beside(0x22, "Skyrim.esm", false),
+        beside(0x20, "House.esp", true),
+        beside(0x21, "House.esp", false),
+        beside(0x10, "House.esp", false),
+        beside(0x21, OWN, true),
+        beside(0x23, OWN, true),
+        beside(0x10, OWN, true),
+    ];
+    let all: Vec<&NavmeshShape> = shapes.iter().collect();
+    let around = neighbours_of(&all, &id("skyrim.esm", 0x10));
+    let named: Vec<(u32, &str)> = around
+        .iter()
+        .map(|shape| (shape.id.local_id, shape.plugin.as_str()))
+        .collect();
+    assert_eq!(named, vec![(0x20, "House.esp"), (0x21, "House.esp")]);
+
+    // Without the plugin of paths, as the diagnosis reads: the same.
+    let mut plain: Vec<NavmeshShape> = shapes
+        .iter()
+        .filter(|shape| shape.plugin != OWN)
+        .cloned()
+        .collect();
+    for (local_id, plugin) in [(0x21, "House.esp")] {
+        for shape in &mut plain {
+            if shape.id.local_id == local_id && shape.plugin == plugin {
+                shape.used = true;
+            }
+        }
+    }
+    let all: Vec<&NavmeshShape> = plain.iter().collect();
+    let diagnosed: Vec<(u32, &str)> = neighbours_of(&all, &id("skyrim.esm", 0x10))
+        .iter()
+        .map(|shape| (shape.id.local_id, shape.plugin.as_str()))
+        .collect();
+    assert_eq!(diagnosed, named);
+}

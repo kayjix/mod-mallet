@@ -1697,6 +1697,43 @@ mod tests {
     }
 
     #[test]
+    fn knowing_the_water_changes_the_flags_and_nothing_else() {
+        // What follows where characters go takes the repair without the
+        // water, what is written takes it with: the same meshes, the same
+        // triangles and the same count of edges not kept.
+        let sliver = mesh(
+            0x200,
+            vec![[350, 440, 0], [650, 440, 0], [500, 460, 0]],
+            vec![[0, 1, 2]],
+        );
+        let near = near(vec![ring_and_deck(), sliver], None);
+        let (object, bounds) = hull();
+        let hidden = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+            kind: None,
+        }];
+        let carried = carried(&hidden, &near);
+        let dry = repair(&near, &hidden, &carried);
+        let all: BTreeSet<u32> = (0..64).collect();
+        let wet = repair_swimming(&near, &hidden, &carried, &[all.clone(), all.clone()]);
+        assert!(dry.unkept > 0);
+        assert_eq!(wet.unkept, dry.unkept);
+        let without_water = |repair: &PathsRepair| {
+            let mut repair = repair.clone();
+            for mesh in &mut repair.navmeshes {
+                mesh.water.clear();
+            }
+            repair
+        };
+        assert_eq!(without_water(&wet), without_water(&dry));
+        // With the moves too, the count stays.
+        let moved = repair_with_moves_swimming(&near, &hidden, &carried, &[], &[], &[], &[all]);
+        assert_eq!(moved.unkept, dry.unkept);
+    }
+
+    #[test]
     fn where_nothing_is_around_nothing_is_laid_and_paths_go_around() {
         // Only the deck, and a pier of another mesh that leads onto it.
         let full = ring_and_deck();

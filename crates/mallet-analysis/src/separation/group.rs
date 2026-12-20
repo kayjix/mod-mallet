@@ -41,41 +41,71 @@ const MARGIN: f64 = 420.0;
 /// The bodies sorted into squares of the world, to find what is near.
 pub(super) struct Index {
     squares: HashMap<(i64, i64), Vec<usize>>,
+    /// The bodies too large for squares ([`MOST_SQUARES`]): near
+    /// everything, so that none is found only at one of its ends.
+    large: Vec<usize>,
+    /// How many bodies there are.
+    count: usize,
 }
+
+/// How many squares a box may reach into each way and still be sorted
+/// into them. A larger one would fill the grid; it is compared with every
+/// body instead.
+const MOST_SQUARES: i64 = 64;
 
 impl Index {
     /// Sorts the bodies by the squares their boxes reach into.
     pub(super) fn new(bodies: &[Body]) -> Self {
         let mut squares: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        let mut large = Vec::new();
         for (at, body) in bodies.iter().enumerate() {
-            for key in squares_of(body.low, body.high, 0.0) {
-                squares.entry(key).or_default().push(at);
+            match squares_of(body.low, body.high, 0.0) {
+                Some(keys) => {
+                    for key in keys {
+                        squares.entry(key).or_default().push(at);
+                    }
+                }
+                None => large.push(at),
             }
         }
-        Self { squares }
+        Self {
+            squares,
+            large,
+            count: bodies.len(),
+        }
     }
 
     /// The bodies whose squares meet the box `low` to `high` grown by
     /// `margin`, each once and in order.
     pub(super) fn near(&self, low: [f64; 3], high: [f64; 3], margin: f64) -> Vec<usize> {
-        let found: BTreeSet<usize> = squares_of(low, high, margin)
+        let Some(keys) = squares_of(low, high, margin) else {
+            // A box larger than the squares hold: every body is asked.
+            return (0..self.count).collect();
+        };
+        let found: BTreeSet<usize> = keys
             .filter_map(|key| self.squares.get(&key))
             .flatten()
+            .chain(&self.large)
             .copied()
             .collect();
         found.into_iter().collect()
     }
 }
 
-/// The squares a box reaches into, at most a few hundred.
-fn squares_of(low: [f64; 3], high: [f64; 3], margin: f64) -> impl Iterator<Item = (i64, i64)> {
+/// The squares a box reaches into; `None` for a box that reaches into more
+/// than [`MOST_SQUARES`] each way, which is larger than any building.
+fn squares_of(
+    low: [f64; 3],
+    high: [f64; 3],
+    margin: f64,
+) -> Option<impl Iterator<Item = (i64, i64)>> {
     let square = |value: f64| whole((value / SQUARE).floor());
     let (x0, x1) = (square(low[0] - margin), square(high[0] + margin));
     let (y0, y1) = (square(low[1] - margin), square(high[1] + margin));
-    // A body larger than any building would fill the grid: keep it to
-    // the squares around its middle.
-    let (x1, y1) = (x1.min(x0 + 64), y1.min(y0 + 64));
-    (x0..=x1).flat_map(move |x| (y0..=y1).map(move |y| (x, y)))
+    if x1 - x0 > MOST_SQUARES || y1 - y0 > MOST_SQUARES {
+        return None;
+    }
+    Some((x0..=x1).flat_map(move |x| (y0..=y1).map(move |y| (x, y))))
 }
 
 #[allow(clippy::cast_possible_truncation)]
@@ -240,6 +270,27 @@ mod tests {
         let index = Index::new(&bodies);
         let group = grow(&scene, &bodies, &index, &BTreeSet::from([0]), "boat.esp");
         assert_eq!(group, BTreeSet::from([0, 1]));
+    }
+
+    #[test]
+    fn a_very_large_body_is_found_from_its_far_end() {
+        // A quay 40,000 units long: more squares than a body is sorted
+        // into. A crate on its far end still finds it, and it finds the
+        // crate.
+        let objects = vec![
+            boxed("quay", 1, [20_000.0, 0.0, 0.0], [40_000.0, 200.0, 20.0]),
+            boxed("boat", 2, [39_000.0, 0.0, 20.0], [30.0, 30.0, 30.0]),
+        ];
+        let scene = scene_of(objects);
+        let bodies = scene.bodies();
+        let index = Index::new(&bodies);
+        assert_eq!(index.large, vec![0]);
+        let (low, high) = (bodies[1].low, bodies[1].high);
+        assert_eq!(index.near(low, high, 8.0), vec![0, 1]);
+        assert_eq!(index.near(bodies[0].low, bodies[0].high, 8.0), vec![0, 1]);
+        // What rests on the quay goes along with it.
+        let group = grow(&scene, &bodies, &index, &BTreeSet::from([0]), "quay.esp");
+        assert!(group.contains(&0), "{group:?}");
     }
 
     #[test]

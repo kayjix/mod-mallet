@@ -437,7 +437,11 @@ navmeshes-objects-without-paths = Eine Mod hat Dinge dorthin gestellt, wo Figure
         } aufgestellt, ohne die Wege der Figuren dort zu ändern: Die Wege des Spiels laufen mitten hindurch, oder es gibt darauf Boden zum Gehen ohne Wege. Betroffen sind etwa { $metres } Quadratmeter, an { $count ->
             [one] 1 Ort
            *[other] { $count } Orten
-        }. Zum Beispiel in: { $places }. Angegeben ist ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
+        }. { $unmeasured ->
+            [0] {""}
+            [one] 1 Ding ist zu groß zum Ausmessen: Der Boden darauf ist in dieser Fläche nicht mitgezählt.
+           *[other] { $unmeasured } Dinge sind zu groß zum Ausmessen: Der Boden darauf ist in dieser Fläche nicht mitgezählt.
+        } Zum Beispiel in: { $places }. Angegeben ist ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
     .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Eine Mod, die etwas baut, sollte dieses Netz ändern, damit Figuren um ihre Mauern herum und auf ihre Böden hinauf gehen. Diese Mod hat ihre Dinge aufgestellt, ohne das zu tun. Figuren versuchen dann, geradewegs durch eine Mauer oder einen Felsen zu gehen, bleiben davor stehen oder betreten nie ein Deck oder einen Boden, den die Mod hinzugefügt hat.
     .remedy = Öffne die Seite Wege: Dort steht jeder Ort, und man sieht, wo die Wege des Spiels durch die Dinge der Mod laufen. Sieh auf der Seite der Mod nach einem Update oder Patch, der ihre Wege hinzufügt. Sonst kann Mod Mallet auf deinen Klick Wege für einen Ort bauen, als Versuch: Es schneidet die Wege um die Dinge der Mod heraus und legt neue um sie herum und auf ihre Böden. Sieh dir das Ergebnis in der Ansicht an, bevor du es behältst, und beobachte die Figuren dort im Spiel. Laufen sie dort gut, ist nichts zu tun.
 

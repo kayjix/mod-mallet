@@ -144,6 +144,9 @@ export interface PathFixCheck {
               type: "blocked";
             }
           | {
+              type: "objects-not-read";
+            }
+          | {
               type: "not-joined";
             }
           | {

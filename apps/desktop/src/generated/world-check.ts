@@ -372,6 +372,9 @@ export interface WorldGraft {
               type: "blocked";
             }
           | {
+              type: "objects-not-read";
+            }
+          | {
               type: "not-joined";
             }
           | {

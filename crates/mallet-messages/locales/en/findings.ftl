@@ -452,7 +452,11 @@ navmeshes-objects-without-paths = A mod placed things where characters walk, wit
         } ground to walk on with no paths. About { $metres } square metres are concerned, in { $count ->
             [one] 1 place
            *[other] { $count } places
-        }. For example in: { $places }. An interior is given by its internal name, outside by worldspace and cell.
+        }. { $unmeasured ->
+            [0] {""}
+            [one] 1 thing is too large to measure: the floor it carries is not counted in that area.
+           *[other] { $unmeasured } things are too large to measure: the floor they carry is not counted in that area.
+        } For example in: { $places }. An interior is given by its internal name, outside by worldspace and cell.
     .explanation = The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A mod that builds something should change that net, so that characters walk around its walls and up onto its floors. This mod placed its things without doing so. Characters then try to walk straight through a wall or a rock, stop in front of it, or never step onto a deck or a floor the mod added.
     .remedy = Open the Paths page: it shows each place and where the game's paths run through the mod's things. Look on the mod's page for an update or a patch that adds its paths. Otherwise Mod Mallet can build paths for a place on your click, as an experiment: it cuts the paths around the mod's things and lays new ones around them and onto their floors. Look at the result in the view before you keep it, and watch characters there in the game. Nothing needs doing if characters walk well there.
 

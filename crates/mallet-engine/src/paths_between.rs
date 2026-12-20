@@ -33,8 +33,24 @@ use crate::walkways::{ObjectShape, placed_object};
 /// must not lie on or run into, in game units.
 const OBJECTS_AROUND: f32 = 512.0;
 
-/// The most objects read for a graft: their models are read.
+/// The most objects read for a graft: their models are read. With more
+/// around it the graft is refused: what a part of them says is a guess.
 const MOST_OBJECTS: usize = 600;
+
+/// The widest circle of an exterior read for a graft, in game units (two
+/// cells). A graft that needs more is refused and not checked against the
+/// objects of a part of it.
+const WIDEST_READ: f32 = 8192.0;
+
+/// The radius to read objects in around the box `low` to `high` of what a
+/// graft lays; `None` where it is wider than [`WIDEST_READ`].
+fn read_radius(low: [f32; 2], high: [f32; 2]) -> Option<f32> {
+    if !low.iter().chain(&high).all(|value| value.is_finite()) {
+        return None;
+    }
+    let radius = (high[0] - low[0]).max(high[1] - low[1]) / 2.0 + OBJECTS_AROUND;
+    (radius <= WIDEST_READ).then_some(radius)
+}
 
 /// What the paths around the meshes mods replace for each other, or lay
 /// beside others', need read (ADR 0097), made by [`plan_between`].
@@ -369,26 +385,46 @@ pub(crate) fn check_with(
         // Again with the objects around what would be grafted.
         let numbers: Vec<u32> = graft.grafted.iter().map(|(_, at)| *at).collect();
         let around_objects = graft_objects(options, location, &place, &plan, &numbers);
-        let obstacles: Vec<(Hidden<'_>, &str)> =
-            around_objects.as_ref().map_or_default(|(placed, meshes)| {
-                placed
-                    .iter()
-                    .map(|(object, shape)| (shape.hidden(object, meshes), object.plugin.as_str()))
-                    .collect()
-            });
-        plan = paths_between::plan_with(
-            &shapes,
-            &neighbours,
-            &connected,
-            &plugins,
-            Checks {
-                graft: true,
-                objects: &obstacles,
-                exclude: &[],
-            },
-        );
-        if strict {
-            plan = tighten(plan, &shapes, &neighbours, &connected, &plugins, &obstacles);
+        if let Some((placed, meshes)) = around_objects.as_ref() {
+            let obstacles: Vec<(Hidden<'_>, &str)> = placed
+                .iter()
+                .map(|(object, shape)| (shape.hidden(object, meshes), object.plugin.as_str()))
+                .collect();
+            plan = paths_between::plan_with(
+                &shapes,
+                &neighbours,
+                &connected,
+                &plugins,
+                Checks {
+                    graft: true,
+                    objects: &obstacles,
+                    exclude: &[],
+                },
+            );
+            if strict {
+                plan = tighten(plan, &shapes, &neighbours, &connected, &plugins, &obstacles);
+            }
+        } else {
+            // What stands around is not known in full: a graft checked
+            // against a part of it, or against nothing, is a guess.
+            tracing::info!(
+                navmesh,
+                "the objects around a graft could not be read in full: no graft"
+            );
+            plan = without_graft(
+                paths_between::plan_with(
+                    &shapes,
+                    &neighbours,
+                    &connected,
+                    &plugins,
+                    Checks {
+                        graft: false,
+                        objects: &[],
+                        exclude: &[],
+                    },
+                ),
+                PathFixRefusal::ObjectsNotRead,
+            );
         }
         // Proved on the paths around: something lost is reached again and
         // nothing reached today is lost.
@@ -424,31 +460,20 @@ pub(crate) fn check_with(
             match refusal {
                 None => proof = Some(found),
                 Some(reason) => {
-                    let without = paths_between::plan_with(
-                        &shapes,
-                        &neighbours,
-                        &connected,
-                        &plugins,
-                        Checks {
-                            graft: false,
-                            objects: &[],
-                            exclude: &[],
-                        },
+                    plan = without_graft(
+                        paths_between::plan_with(
+                            &shapes,
+                            &neighbours,
+                            &connected,
+                            &plugins,
+                            Checks {
+                                graft: false,
+                                objects: &[],
+                                exclude: &[],
+                            },
+                        ),
+                        reason,
                     );
-                    plan = match without.fix {
-                        Fix::Refused(_) => Plan {
-                            fix: Fix::Refused(reason),
-                            after: None,
-                            neighbours_after: Vec::new(),
-                            ..without
-                        },
-                        // Doors are what is left: if they fail too, the
-                        // graft's reason is the one to give.
-                        _ => Plan {
-                            refused_before: Some(reason),
-                            ..without
-                        },
-                    };
                 }
             }
         }
@@ -605,6 +630,26 @@ fn tighten(
     Plan::refused(plan.winner, PathFixRefusal::Blocked, plan.lost_doors)
 }
 
+/// The plan made `without` a graft, after the graft was refused for
+/// `reason`: that reason is the one to give where nothing else is left, and
+/// it is kept beside the doors where they are.
+fn without_graft(without: Plan, reason: PathFixRefusal) -> Plan {
+    match without.fix {
+        Fix::Refused(_) => Plan {
+            fix: Fix::Refused(reason),
+            after: None,
+            neighbours_after: Vec::new(),
+            ..without
+        },
+        // Doors are what is left: if they fail too, the graft's reason is
+        // the one to give.
+        _ => Plan {
+            refused_before: Some(reason),
+            ..without
+        },
+    }
+}
+
 /// Objects with their shapes, and the models read.
 type Shaped = (
     Vec<(PlacedObject, ObjectShape)>,
@@ -613,7 +658,9 @@ type Shaped = (
 
 /// The objects placed around the triangles `numbers` of the planned
 /// mesh, each with its shape, and their models: what grafted paths must not
-/// lie on or run into. `None` if they cannot be read.
+/// lie on or run into. `None` if they cannot be read in full: the setup
+/// cannot be read, the stretch is wider than [`WIDEST_READ`] reaches, or
+/// more than [`MOST_OBJECTS`] stand there. A part of them is never given.
 fn graft_objects(
     options: &ScanOptions,
     location: &PathLocation,
@@ -640,7 +687,8 @@ fn graft_objects(
     }
     let (low, high) = ([west, south], [east, north]);
     if low[0] > high[0] {
-        return None;
+        // Nothing of the loser's is laid: nothing can stand in its way.
+        return Some((Vec::new(), BTreeMap::new()));
     }
     let reader = reader(options)?;
     let mut reader = reader.lock().ok()?;
@@ -651,8 +699,7 @@ fn graft_objects(
                 f32::midpoint(low[0], high[0]),
                 f32::midpoint(low[1], high[1]),
             ];
-            let radius =
-                ((high[0] - low[0]).max(high[1] - low[1]) / 2.0 + OBJECTS_AROUND).min(8192.0);
+            let radius = read_radius(low, high)?;
             (reader.objects(place, centre, radius), None)
         }
     };
@@ -664,14 +711,14 @@ fn graft_objects(
     };
     let mut placed = Vec::new();
     for object in objects.iter().filter(|object| near(object.position)) {
-        if placed.len() >= MOST_OBJECTS {
-            break;
-        }
         let shape = ObjectShape::of(&mut reader, object);
         if shape.model.is_none() && shape.bounds.is_none() {
             continue;
         }
         if let Some(object) = placed_object(object, cell.as_ref()) {
+            if placed.len() >= MOST_OBJECTS {
+                return None;
+            }
             placed.push((object, shape));
         }
     }
@@ -1116,10 +1163,16 @@ pub(crate) fn record_for_with(
             // The loser's version with its links to the meshes around made
             // again (`after` differs from it by links and doors only).
             let mut record = copy(shape, after()?).ok_or(PathFixRefusal::NotCopied)?;
+            // A door on a triangle the plugin cannot number refuses the
+            // repair: it is never written without one of its doors.
             record.doors_out = doors_out
                 .iter()
-                .filter_map(|(triangle, door)| Some((u16::try_from(*triangle).ok()?, door.clone())))
-                .collect();
+                .map(|(triangle, door)| {
+                    u16::try_from(*triangle)
+                        .map(|triangle| (triangle, door.clone()))
+                        .map_err(|_| PathFixRefusal::NotCopied)
+                })
+                .collect::<Result<_, _>>()?;
             // The doors the winner added, with the numbers its own entries
             // carry.
             if !doors_in.is_empty() {
@@ -1212,10 +1265,12 @@ pub(crate) fn record_for_with(
                     .and_then(|index| flags.get(index))
                     .copied()
             };
+            // A triangle the plugin cannot number would lose its flags:
+            // the repair is refused and not written without them.
+            let numbered = |at: u32| u16::try_from(at).map_err(|_| PathFixRefusal::NotCopied);
             for (from, at) in &graft.grafted {
-                if let (Some(flags), Ok(triangle)) =
-                    (flags_of(&loser_flags, *from), u16::try_from(*at))
-                {
+                let triangle = numbered(*at)?;
+                if let Some(flags) = flags_of(&loser_flags, *from) {
                     // A triangle laid over swimming ground is water, whatever the
                     // triangle it was laid beside is.
                     let flags = if water.contains(at) {
@@ -1227,9 +1282,8 @@ pub(crate) fn record_for_with(
                 }
             }
             for (at, from) in &graft.cut {
-                if let (Some(flags), Ok(triangle)) =
-                    (flags_of(&winner_flags, *from), u16::try_from(*at))
-                {
+                let triangle = numbered(*at)?;
+                if let Some(flags) = flags_of(&winner_flags, *from) {
                     record.kept_flags.push(KeptFlags { triangle, flags });
                 }
             }
@@ -1419,6 +1473,45 @@ mod tests {
         );
         assert_eq!(navmesh_id("skyrim.esm"), None);
         assert_eq!(navmesh_id("skyrim.esm:xyz"), None);
+    }
+
+    #[test]
+    fn a_stretch_wider_than_is_read_has_no_radius() {
+        // 1,000 units across: half of it and the margin around.
+        assert_eq!(read_radius([0.0, 0.0], [1000.0, 400.0]), Some(1012.0));
+        // Just inside, and just beyond what one read covers: never held
+        // to the widest circle with the rest left unread.
+        let widest = (WIDEST_READ - OBJECTS_AROUND) * 2.0;
+        assert_eq!(read_radius([0.0, 0.0], [widest, 10.0]), Some(WIDEST_READ));
+        assert_eq!(read_radius([0.0, 0.0], [10.0, widest + 2.0]), None);
+        assert_eq!(read_radius([0.0, 0.0], [f32::INFINITY, 10.0]), None);
+        assert_eq!(read_radius([f32::NAN, 0.0], [10.0, 10.0]), None);
+    }
+
+    #[test]
+    fn a_graft_not_checked_against_what_stands_around_is_refused_for_that() {
+        // Nothing else to do: the reason of the graft is the one given.
+        let nothing = Plan::refused(Some(1), PathFixRefusal::NothingLost, Vec::new());
+        let plan = without_graft(nothing, PathFixRefusal::ObjectsNotRead);
+        assert!(matches!(
+            plan.fix,
+            Fix::Refused(PathFixRefusal::ObjectsNotRead)
+        ));
+        assert!(plan.after.is_none());
+        assert!(plan.refused_before.is_none());
+        // Doors are left: they are planned, and the reason is kept beside.
+        let doors = Plan {
+            fix: Fix::Doors {
+                loser: 0,
+                doors: Vec::new(),
+            },
+            after: Some(square(1, 0, 0)),
+            ..Plan::refused(Some(1), PathFixRefusal::NothingLost, Vec::new())
+        };
+        let plan = without_graft(doors, PathFixRefusal::ObjectsNotRead);
+        assert!(matches!(plan.fix, Fix::Doors { .. }));
+        assert!(plan.after.is_some());
+        assert_eq!(plan.refused_before, Some(PathFixRefusal::ObjectsNotRead));
     }
 
     /// A square of two triangles from 0,0 to 100,100 at `z`, a mesh of its

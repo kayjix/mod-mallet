@@ -104,6 +104,29 @@ fn a_mods_own_mesh_on_the_games_floor_is_stacked() {
 }
 
 #[test]
+fn a_floor_of_two_very_wide_triangles_is_still_found_under_a_mods_mesh() {
+    // 30,000 units across: each triangle spans more squares than one is
+    // sorted into, so it is compared with every triangle instead.
+    let wide = square(id("skyrim.esm", 0x10), "Skyrim.esm", [0, 0, 0], 30_000);
+    let small = square(
+        id("tavern.esp", 0x800),
+        "Tavern.esp",
+        [20_000, 5_000, 30],
+        400,
+    );
+    for shapes in [
+        vec![wide.clone(), small.clone()],
+        // The wide one asking, the small ones sorted.
+        vec![small, wide],
+    ] {
+        let found = stacks_at(&read(shapes), &inn());
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].first, "Tavern.esp");
+        assert_eq!(found[0].second_triangles.len(), 1);
+    }
+}
+
+#[test]
 fn a_deck_over_the_floor_is_another_floor() {
     let read = read(vec![
         game_floor(),

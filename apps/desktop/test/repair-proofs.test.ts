@@ -88,3 +88,18 @@ test("the places a repair loses are kept by name", () => {
   assert.deepEqual(summary.rows[0]?.lost, ["Bridge door", "Stall"]);
   assert.equal(summary.rows[0]?.lostCount, 2);
 });
+
+test("a repair between mods whose places were not compared says so and is not proven", () => {
+  const summary = proofSummary({
+    pathProofs: [between("a"), between("b", { reachChecked: false })],
+    repairProofs: [],
+  });
+  assert.equal(summary.proven, 1);
+  assert.deepEqual(
+    summary.rows.map((row) => [row.key, row.proven, row.reachChecked]),
+    [
+      ["b", false, false],
+      ["a", true, true],
+    ],
+  );
+});

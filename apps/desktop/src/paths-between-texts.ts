@@ -18,6 +18,7 @@ type Reasons = Record<
   | "not-copied"
   | "same-place"
   | "blocked"
+  | "objects-not-read"
   | "not-joined"
   | "too-large"
   | "restores-nothing"
@@ -197,7 +198,7 @@ export interface PathsBetweenTexts {
   proofProven: (restored: number, still: number) => string;
   /** Why reading the written patch back did not prove the repair. */
   proofFailed: (
-    why: "not-written" | "not-as-planned" | "loses" | "nothing",
+    why: "not-written" | "not-as-planned" | "not-checked" | "loses" | "nothing",
     count: number,
   ) => string;
   allButton: (count: number) => string;
@@ -363,6 +364,8 @@ const en: PathsBetweenTexts = {
     "same-place":
       "both mods laid the paths of the same spot, each in its own way, and joining them means deciding what stands where.",
     blocked: "the other mod’s paths lie where things of other mods now stand.",
+    "objects-not-read":
+      "Mod Mallet could not read everything that stands around the other mod’s paths, so it cannot tell whether they would run through something.",
     "not-joined": "the other mod’s paths would not meet the paths the game uses anywhere.",
     "too-large": "the paths would get more pieces than the game can count.",
     "restores-nothing":
@@ -462,6 +465,8 @@ const en: PathsBetweenTexts = {
         return "Read back from the written patch: this repair is not in it. The patch page says why.";
       case "not-as-planned":
         return "Read back from the written patch: the paths did not come out as planned, so the repair was left out.";
+      case "not-checked":
+        return "Read back from the written patch: the paths came out as planned, but Mod Mallet could not check whether characters reach the lost places again.";
       case "loses":
         return count === 1
           ? "Read back from the written patch: the repair would cost characters 1 place they reach today. Decide again."
@@ -658,6 +663,8 @@ const de: PathsBetweenTexts = {
     "same-place":
       "Beide Mods haben die Wege derselben Stelle gelegt, jede auf ihre Art, und sie zusammenzuführen heißt zu entscheiden, was wo steht.",
     blocked: "Die Wege der anderen Mod liegen dort, wo jetzt Dinge anderer Mods stehen.",
+    "objects-not-read":
+      "Mod Mallet konnte nicht alles lesen, was um die Wege der anderen Mod steht, und kann deshalb nicht sagen, ob sie durch etwas hindurchführen würden.",
     "not-joined":
       "Die Wege der anderen Mod würden nirgends an die Wege stoßen, die das Spiel nutzt.",
     "too-large": "Die Wege bekämen mehr Stücke, als das Spiel zählen kann.",
@@ -759,6 +766,8 @@ const de: PathsBetweenTexts = {
         return "Aus dem geschriebenen Patch zurückgelesen: Diese Reparatur ist nicht darin. Die Seite des Patches sagt, warum.";
       case "not-as-planned":
         return "Aus dem geschriebenen Patch zurückgelesen: Die Wege sind nicht wie geplant herausgekommen, darum blieb die Reparatur draußen.";
+      case "not-checked":
+        return "Aus dem geschriebenen Patch zurückgelesen: Die Wege sind wie geplant herausgekommen, aber Mod Mallet konnte nicht prüfen, ob die Figuren die verlorenen Stellen wieder erreichen.";
       case "loses":
         return count === 1
           ? "Aus dem geschriebenen Patch zurückgelesen: Die Reparatur würde die Figuren 1 Stelle kosten, die sie heute erreichen. Entscheide neu."
