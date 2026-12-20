@@ -125,6 +125,11 @@ export interface SpotProps {
   onNotesInFull: (inFull: boolean) => void;
   onPreview: (plugin: string) => void;
   onDecide: (plugin: string | null) => void;
+  /**
+   * Told whether hiding is held back because where characters walk is not
+   * known, so that the keys of the page hold back too.
+   */
+  onHideBlocked?: (blocked: boolean) => void;
   /** Whether the spot is kept as the game had it: neither mod's part stays. */
   keptAsGame: boolean;
   /** Keeps the spot as the game had it. */
@@ -340,6 +345,11 @@ export function Spot(props: SpotProps & SpotFrameProps) {
   // takes parts away is offered on the word of "nobody walks here".
   const walksUnknown = walked === null;
   const unknownSay = actionTexts[lang].unknown;
+  const { onHideBlocked } = props;
+  useEffect(() => {
+    onHideBlocked?.(walksUnknown);
+    return () => onHideBlocked?.(false);
+  }, [walksUnknown, onHideBlocked]);
   /** The parts of a side characters walk on, and how many pieces of path lie on them. */
   const walkedOf = (side: Pick<Side, "parts">) => {
     const parts = side.parts.filter(
@@ -515,7 +525,8 @@ export function Spot(props: SpotProps & SpotFrameProps) {
               items={[
                 {
                   label: own.passageHide(passage.length),
-                  disabled: !side.hideable,
+                  disabled: !side.hideable || walksUnknown,
+                  why: walksUnknown ? unknownSay.walks : undefined,
                   onClick: () => props.onDecidePassage(passage, side.plugin, []),
                 },
               ]}
@@ -583,8 +594,14 @@ export function Spot(props: SpotProps & SpotFrameProps) {
               <button
                 type="button"
                 className="small"
-                disabled={objects.length === 0 || walksUnknown}
-                title={`${own.aroundHideHere(objects.length, wandLevel)}. ${own.aroundHideHint}`}
+                disabled={objects.length === 0 || walksUnknown || letGoUnknown}
+                title={
+                  walksUnknown
+                    ? unknownSay.walks
+                    : letGoUnknown
+                      ? unknownSay.ties
+                      : `${own.aroundHideHere(objects.length, wandLevel)}. ${own.aroundHideHint}`
+                }
                 onClick={() => {
                   setAroundPreview(null);
                   // Each remembers the spot it went with (ADR 0102).

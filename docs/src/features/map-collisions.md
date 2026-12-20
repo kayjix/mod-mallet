@@ -290,7 +290,13 @@ take no time.
 
 ### The window: one worklist and one stage
 
-The page is `Collisions.tsx`. It reads the scan's spots and passages and the
+The page is `Collisions.tsx`, which holds the state and the decisions; the
+rest is split by what it draws: `collisions-model.ts` (items, groups,
+sortings and the rules that order them), `collisions-items.ts` (the scan's
+spots as items), `collisions-list.tsx` (the worklist and its marks),
+`collisions-spot.tsx` (the spot's panel), `collisions-stage.tsx` (the 3D
+view) and `collisions-pair.tsx` (a pair of mods decided as a whole). It reads
+the scan's spots and passages and the
 shared decisions (`decisions.ts`, ADR 0081), and writes choices into the
 patch being edited. Nothing changes in the game until the patch is created
 and installed on the patch page.
@@ -1007,3 +1013,4 @@ not known to be right, or not built yet:
 - 2026-12-20 (P1): a failed pick of a duel side, a failed ranking, *Take suggestions* (Collisions, Review, the pairs' questions and rules, the trouble panel's ways), keeping one door of a merge and taking a by-hand merge apart now end with their busy state cleared and the reason shown; nothing is hidden or decided for the step that failed, and a half-removed merge is not reported as undone (the scan is read again). The ranking keeps what was decided before the failure. Level of detail that cannot be read falls back to the land.
 - 2026-12-20 (P2, review): while where characters walk at a spot is asked or could not be read, the choices that take parts away (keep one side, the original game, hide here, hide near) are held back, with the reason in their tip and a notice with a retry.
 - 2026-12-20 (P2): what the game ties in and where characters walk are never read as "nothing" where they could not be read. For a whole passage, the one bar's *Keep* hides nothing then and a line under the head says so with *Try again* (the failed asking is not remembered for the passage); the same line shows at a spot where the walks could not be read, in the guided review where the keep buttons stay off until both are known, and where the wand's tied objects could not be asked. *Take every suggestion* leaves a place open as *the game's ties could not be read* where the ties or walks failed or the place has no spot to ask about, and the room rule no longer suggests a side when no room was measured on either side (0 against 0), or when only one side has any. Walks that failed are not cached and not shown as zero. Moving apart and the hand move mode say that the paths around a move could not be laid anew (the move stands). The kinds of collision on a mod's page include doors.
+- 2026-12-20 (P12a): `Collisions.tsx` is split into the modules above without a change in what it does. At a spot the hold-back while where characters walk is not known now also covers the *hide in this passage* entry of a side's menu and the keys that hide a side (they cannot go round the disabled buttons), and the wand's *hide near* button is held back, with the reason in its tip, while the ties of the objects it takes could not be read. The preview of a passage's version is not drawn from ties or walks that are not known, and a walks answer that could not be read counts every part as walked on instead of none. One list of the kinds, worst first, one cell size and one set of name helpers are shared by the pages.

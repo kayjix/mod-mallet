@@ -275,12 +275,14 @@ export function fateOf(object: ObjectRef, facts: PartFacts): PartFate {
 /**
  * The facts of a passage's parts: the scan's word on each, the ties found,
  * and the pieces of path characters walk on each (by {@link matchKey}),
- * where they were asked.
+ * where they were asked. `walked` left out says they were not asked; `null`
+ * says they could not be read, and then every part counts as walked on: what
+ * is not known keeps its parts.
  */
 export function passageFacts(
   passage: MapPassage,
   ties: ReadonlyMap<string, ObjectAnchors> | null,
-  walked: ReadonlyMap<string, number> | null = null,
+  walked?: ReadonlyMap<string, number> | null,
 ): PartFacts {
   const hideable = new Map(
     passage.parts.flat().map((part) => [matchKey(part.object), part.hideable] as const),
@@ -288,7 +290,7 @@ export function passageFacts(
   return {
     tie: (object) => ties?.get(matchKey(object)),
     hideable: (object) => hideable.get(matchKey(object)),
-    walked: (object) => (walked?.get(matchKey(object)) ?? 0) > 0,
+    walked: (object) => walked === null || (walked?.get(matchKey(object)) ?? 0) > 0,
   };
 }
 

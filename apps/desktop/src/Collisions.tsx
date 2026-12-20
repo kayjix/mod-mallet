@@ -592,6 +592,11 @@ export function Collisions({
   // Keys, as bound in the settings (ADR 0104): arrows go through the
   // spots, digits decide, V switches the markings, F fast forward. None
   // while a move mode is open, whose arrows move objects.
+  // Hiding waits while where characters walk at the spot is not known.
+  const hideBlocked = useRef(false);
+  const setHideBlocked = useCallback((blocked: boolean) => {
+    hideBlocked.current = blocked;
+  }, []);
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
   keys.current = (event) => {
     const target = event.target as HTMLElement | null;
@@ -605,7 +610,7 @@ export function Collisions({
     const action = pageKeyOf(currentBindings(), event, "spots");
     const side = (index: number) => {
       const found = current?.sides[index];
-      if (current !== null && found?.hideable === true) {
+      if (current !== null && found?.hideable === true && !hideBlocked.current) {
         decide(current, found.plugin);
       }
     };
@@ -777,7 +782,7 @@ export function Collisions({
   // biome-ignore lint/correctness/useExhaustiveDependencies: versionOf reads what is listed.
   const previewed = useMemo(
     () =>
-      openedPassage === null || version === "now"
+      openedPassage === null || version === "now" || tiesNow === null || passageWalked === null
         ? null
         : versionOf(openedPassage, version, tiesNow, passageWalked, choices),
     [
@@ -941,7 +946,7 @@ export function Collisions({
       }),
     );
     const [only] = [...against];
-    const facts = passageFacts(passage, tiesNow, passageWalked);
+    const facts = passageFacts(passage, tiesNow, passageWalked ?? undefined);
     // Every spot still open holds a part of that side that stays.
     const held = (plugin: string) =>
       (openedPassage?.spots ?? [])
@@ -1551,6 +1556,7 @@ export function Collisions({
               }}
               onPreview={togglePreview}
               onDecide={(plugin) => decide(shownItem, plugin)}
+              onHideBlocked={setHideBlocked}
               keptAsGame={keptAsGame(shownItem)}
               onGame={() => decideGame(shownItem)}
               onUndecide={() => undecide(shownItem)}
