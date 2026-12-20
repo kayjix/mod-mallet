@@ -835,6 +835,7 @@ pub(crate) fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
         joints: corner_joints(made.built.joints),
         apart: count(repair.laid.iter().filter(|laid| laid.joined == 0).count()),
         steps_across: made.built.steps_across,
+        unkept_edges: count(repair.unkept),
     }
 }
 
@@ -1038,6 +1039,7 @@ pub(crate) fn refused(build: &PathBuild, reason: PathBuildRefusal) -> PathBuildC
         joints: None,
         apart: 0,
         steps_across: 0,
+        unkept_edges: 0,
     }
 }
 
@@ -1085,13 +1087,27 @@ mod tests {
         );
     }
 
-    use mallet_analysis::navmesh_repair::{CreatedMesh, RepairedNavmesh};
+    use mallet_analysis::navmesh_repair::{CreatedMesh, PathsRepair, RepairedNavmesh};
     use mallet_game_bethesda::navmesh_records::NavmeshRecord;
 
     use super::*;
 
     fn id(local: u32) -> RecordId {
         RecordId::new("Skyrim.esm", local)
+    }
+
+    #[test]
+    fn what_two_builds_make_together_counts_the_edges_neither_net_could_keep() {
+        let built = |unkept: usize| Built {
+            repair: PathsRepair {
+                unkept,
+                ..PathsRepair::default()
+            },
+            ..Built::default()
+        };
+        assert_eq!(merged(built(2), built(3)).repair.unkept, 5);
+        assert_eq!(merged(Built::default(), built(3)).repair.unkept, 3);
+        assert_eq!(merged(built(2), Built::default()).repair.unkept, 2);
     }
 
     #[test]

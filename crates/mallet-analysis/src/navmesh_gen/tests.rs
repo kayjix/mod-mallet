@@ -618,6 +618,12 @@ fn generated(solids: &[Tri], max: [f64; 2], rooted: bool) -> Generated {
     .unwrap()
 }
 
+/// A guard against an order taken from somewhere that differs between two
+/// calls. It cannot catch an order taken from a hash map: the generator's
+/// maps (`crate::stable`) start with the same keys on every run, and all
+/// calls here are in one process. The tests that can are those of the hand
+/// edits and of what a cut leaves (`path_edits_tests.rs`, `path_repair.rs`),
+/// whose maps start with other keys each time.
 #[test]
 fn the_same_ground_gives_the_same_paths_on_every_run() {
     let solids = hall_with_a_stair();

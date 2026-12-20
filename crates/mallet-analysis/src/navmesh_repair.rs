@@ -703,8 +703,9 @@ impl<'a> Work<'a> {
         };
         // An open edge the net cannot have (it crosses one kept before)
         // gets no new triangle beside it: counted, so that it is known.
+        // One whose ends are the same point is no edge to have.
         for (from, to) in &ends {
-            if !tin.keep(*from, *to) {
+            if from != to && !tin.keep(*from, *to) {
                 self.unkept += 1;
             }
         }
@@ -1660,6 +1661,39 @@ mod tests {
         let mesh = &repair.navmeshes[0];
         assert_eq!(mesh.water.len(), mesh.added.len());
         assert!(!mesh.water.is_empty());
+    }
+
+    #[test]
+    fn an_open_edge_the_net_cannot_have_is_counted() {
+        // Every edge of the hole is in the net.
+        let plain = run(&near(vec![ring_and_deck()], None));
+        assert_eq!(plain.unkept, 0);
+        // A sliver of another mesh lies across the hole: seen from above
+        // its open edges cross the hole's west and east edges, which are
+        // kept first.
+        let sliver = mesh(
+            0x200,
+            vec![[350, 440, 0], [650, 440, 0], [500, 460, 0]],
+            vec![[0, 1, 2]],
+        );
+        let crossed = run(&near(vec![ring_and_deck(), sliver], None));
+        assert!(crossed.unkept > 0, "the edges not kept are told");
+        // The same on every run.
+        assert_eq!(
+            run(&near(
+                vec![
+                    ring_and_deck(),
+                    mesh(
+                        0x200,
+                        vec![[350, 440, 0], [650, 440, 0], [500, 460, 0]],
+                        vec![[0, 1, 2]],
+                    )
+                ],
+                None
+            ))
+            .unkept,
+            crossed.unkept
+        );
     }
 
     #[test]

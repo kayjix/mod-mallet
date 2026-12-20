@@ -149,6 +149,13 @@
       "type": "integer",
       "format": "uint32",
       "minimum": 0
+    },
+    "unkeptEdges": {
+      "description": "How many edges the nets of new triangles could not be made to have:\nopen edges of the paths around, where the new triangles then do not\njoin them, and edges of the outline of new ground, where they then\ndo not follow it. Not a count of faults (floors over each other\ncross seen from above), but where new paths do not join, this is a\nlikely cause.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 0,
+      "minimum": 0
     }
   },
   "required": [

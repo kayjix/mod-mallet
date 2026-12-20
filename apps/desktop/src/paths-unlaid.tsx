@@ -89,6 +89,7 @@ export function UnlaidCard({
       card.current?.scrollIntoView({ block: "nearest" });
     }
   }, [open]);
+  const unmeasured = place.unmeasured ?? 0;
   const unlaidItems = [
     { key: "objects", text: s.itemObjects(place.objects.length) },
     ...(place.blockedSquareMetres > 0
@@ -97,6 +98,7 @@ export function UnlaidCard({
     ...(place.groundSquareMetres > 0
       ? [{ key: "ground", text: s.itemGround(place.groundSquareMetres) }]
       : []),
+    ...(unmeasured > 0 ? [{ key: "unmeasured", text: s.itemUnmeasured(unmeasured) }] : []),
   ];
   return (
     <li ref={card} className="paths-card" data-open={open || undefined}>
@@ -114,6 +116,11 @@ export function UnlaidCard({
         <span className="paths-row-who">{s.who(place.plugin)}</span>
         <span className="paths-row-chips">
           <Chip tone="warning">{s.area(place.blockedSquareMetres + place.groundSquareMetres)}</Chip>
+          {unmeasured > 0 && (
+            <Chip tone="neutral" title={s.itemUnmeasured(unmeasured)}>
+              {s.unmeasured}
+            </Chip>
+          )}
         </span>
         <span className="paths-row-chevron" aria-hidden="true" />
       </button>
@@ -129,7 +136,7 @@ export function UnlaidCard({
                 place.objects.length,
                 place.blockedSquareMetres,
                 place.groundSquareMetres,
-              )} ${s.why}`}
+              )}${unmeasured > 0 ? ` ${s.itemUnmeasured(unmeasured)}` : ""} ${s.why}`}
             />
             <CardLine
               kind="suggestion"
@@ -249,6 +256,8 @@ function BuildPaths({
 function BuildResult({ check }: { check: PathBuildCheck }) {
   const { lang } = useSession();
   const s = pathsUnlaidTexts[lang];
+  const relay = pathsRelayTexts[lang];
+  const unkept = check.unkeptEdges ?? 0;
   return (
     <>
       <p>
@@ -271,6 +280,14 @@ function BuildResult({ check }: { check: PathBuildCheck }) {
           check.laidSquareMetres,
           check.joined,
           check.newMeshes ?? 0,
+        )}
+        {unkept > 0 && (
+          <>
+            {" "}
+            <Chip tone="neutral" title={relay.unkeptHint}>
+              {relay.unkept(unkept)}
+            </Chip>
+          </>
         )}
       </p>
       {check.reached.length > 0 && <p>{s.reached(check.reached.join(", "))}</p>}

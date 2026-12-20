@@ -25,6 +25,9 @@ export interface PathsUnlaidTexts {
   itemObjects: (objects: number) => string;
   itemBlocked: (squareMetres: number) => string;
   itemGround: (squareMetres: number) => string;
+  /** Things too large to measure: what they carry is not known. As an item, and short as a chip. */
+  itemUnmeasured: (objects: number) => string;
+  unmeasured: string;
   nextPatch: (plugin: string) => string;
   nextNothing: string;
   /** The experimental repair. */
@@ -81,6 +84,11 @@ const en: PathsUnlaidTexts = {
     `The game’s paths run through them on about ${squareMetres} square metres.`,
   itemGround: (squareMetres) =>
     `About ${squareMetres} square metres of floor on them have no paths.`,
+  itemUnmeasured: (objects) =>
+    objects === 1
+      ? "1 thing is too large to measure: how much floor without paths it carries is not known, and the area given here leaves it out."
+      : `${objects} things are too large to measure: how much floor without paths they carry is not known, and the area given here leaves them out.`,
+  unmeasured: "not all measured",
   why: "Characters find their way over these paths. Where they run through a wall, characters walk into it or stop in front of it; where a floor has none, nobody steps onto it.",
   nextPatch: (plugin) =>
     `Look on the page of ${plugin} for an update or a patch that adds its paths, and install it. The next scan shows whether it helped.`,
@@ -165,6 +173,11 @@ const de: PathsUnlaidTexts = {
     `Die Wege des Spiels laufen auf etwa ${squareMetres} Quadratmetern hindurch.`,
   itemGround: (squareMetres) =>
     `Auf etwa ${squareMetres} Quadratmetern Boden darauf gibt es keine Wege.`,
+  itemUnmeasured: (objects) =>
+    objects === 1
+      ? "Ein Ding ist zu groß zum Ausmessen: Wie viel Boden ohne Wege darauf liegt, ist nicht bekannt, und die Fläche hier zählt es nicht mit."
+      : `${objects} Dinge sind zu groß zum Ausmessen: Wie viel Boden ohne Wege darauf liegt, ist nicht bekannt, und die Fläche hier zählt sie nicht mit.`,
+  unmeasured: "nicht alles gemessen",
   why: "Figuren finden ihren Weg über diese Wege. Wo sie durch eine Mauer laufen, laufen Figuren dagegen oder bleiben davor stehen; wo ein Boden keine hat, betritt ihn niemand.",
   nextPatch: (plugin) =>
     `Sieh auf der Seite von ${plugin} nach einem Update oder Patch, der ihre Wege hinzufügt, und installiere ihn. Der nächste Scan zeigt, ob es geholfen hat.`,

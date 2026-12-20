@@ -48,6 +48,9 @@ export interface PathsRelayTexts {
   apartHint: string;
   /** Added to the tooltip of the tier: something moved was joined by steps across; empty for none. */
   steps: (count: number) => string;
+  /** Edges the nets of new paths could not be laid along, as a chip, and what that means as its tooltip. */
+  unkept: (count: number) => string;
+  unkeptHint: string;
   keep: string;
   discard: string;
   kept: string;
@@ -97,6 +100,9 @@ const en: PathsRelayTexts = {
       : count === 1
         ? "What you moved is joined to the paths beside it by 1 step across."
         : `What you moved is joined to the paths beside it by ${count} steps across.`,
+  unkept: (count) => (count === 1 ? "1 edge not followed" : `${count} edges not followed`),
+  unkeptHint:
+    "At this many edges the new paths could not be laid exactly along the edge of the paths around them, or along the edge of the new ground. That is normal where floors lie above each other, such as a stair under a gallery. Where new paths do not join the ones around them, look there first in the view.",
   keep: "Keep in the patch",
   discard: "Discard",
   kept: "Laid anew in the patch",
@@ -147,6 +153,10 @@ const de: PathsRelayTexts = {
       : count === 1
         ? "Was du verschoben hast, ist durch 1 Schritt mit den Wegen daneben verbunden."
         : `Was du verschoben hast, ist durch ${count} Schritte mit den Wegen daneben verbunden.`,
+  unkept: (count) =>
+    count === 1 ? "1 Kante nicht eingehalten" : `${count} Kanten nicht eingehalten`,
+  unkeptHint:
+    "An so vielen Kanten ließen sich die neuen Wege nicht genau am Rand der Wege ringsum oder am Rand des neuen Bodens entlang legen. Wo Böden übereinander liegen, etwa eine Treppe unter einer Galerie, ist das normal. Schließen neue Wege nicht an die Wege ringsum an, sieh dort in der Ansicht zuerst nach.",
   keep: "Im Patch behalten",
   discard: "Verwerfen",
   kept: "Im Patch neu verlegt",

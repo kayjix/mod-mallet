@@ -908,11 +908,24 @@ impl Work<'_, '_> {
             }
         }
         let mut points = Points::default();
-        let ring: Vec<usize> = polygon.iter().map(|point| points.add(*point)).collect();
+        // Two points of the outline that moved onto the same corner are
+        // one point of the ring.
+        let mut ring: Vec<usize> = polygon.iter().map(|point| points.add(*point)).collect();
+        ring.dedup();
+        if ring.len() > 1 && ring.first() == ring.last() {
+            ring.pop();
+        }
+        if ring.len() < 3 {
+            return Err(PathEditRefusal::BadOutline);
+        }
         let mut sides: BTreeMap<(usize, usize), Side> = BTreeMap::new();
         for (side, from, to) in &open {
             let (a, b) = (points.add(*from), points.add(*to));
-            sides.insert((a, b), *side);
+            // An open edge whose ends are one point is nothing to run
+            // along: it is left out, not taken for an edge that is cut.
+            if a != b {
+                sides.insert((a, b), *side);
+            }
         }
         if on_ground {
             for point in land_points(&polygon, &|point| self.land(world, point)) {
