@@ -288,8 +288,11 @@ export async function applyAnswers(
             },
             input.takeEvery,
           );
+          // A slimming that changed nothing is not counted as done.
+          if (way.choices !== choices) {
+            counts.slimmed += 1;
+          }
           choices = way.choices;
-          counts.slimmed += 1;
         }
         break;
       }

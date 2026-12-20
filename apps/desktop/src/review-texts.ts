@@ -57,6 +57,8 @@ export interface ReviewTexts {
   pickedHidden: (name: string) => string;
   pickedShown: (name: string) => string;
   pickedStays: (name: string) => string;
+  /** Several objects were picked and none of them belongs to the two mods. */
+  pickedNoneOfThese: string;
   pickedOther: (name: string, mod: string) => string;
   checkingTies: string;
   neededByGame: string;
@@ -138,6 +140,7 @@ const en: ReviewTexts = {
   pickedHidden: (name) => `${name} is hidden now.`,
   pickedShown: (name) => `${name} is shown again.`,
   pickedStays: (name) => `${name} stays: the game needs it.`,
+  pickedNoneOfThese: "None of the picked objects belongs to these two mods.",
   pickedOther: (name, mod) => `${name} belongs to ${mod}, not to the two mods compared here.`,
   checkingTies: "Looking at what the game needs here…",
   neededByGame: "the scan marks it as needed by the game",
@@ -224,6 +227,7 @@ const de: ReviewTexts = {
   pickedHidden: (name) => `${name} ist jetzt ausgeblendet.`,
   pickedShown: (name) => `${name} ist wieder sichtbar.`,
   pickedStays: (name) => `${name} bleibt: das Spiel braucht es.`,
+  pickedNoneOfThese: "Keines der gewählten Objekte gehört zu diesen beiden Mods.",
   pickedOther: (name, mod) => `${name} gehört zu ${mod}, nicht zu den beiden verglichenen Mods.`,
   checkingTies: "Prüfe, was das Spiel hier braucht …",
   neededByGame: "der Scan kennzeichnet es als vom Spiel gebraucht",

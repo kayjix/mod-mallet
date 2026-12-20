@@ -29,7 +29,8 @@ export function holdingsOf(patch: BookPatch): {
 } {
   const counts = { spots: 0, objects: 0, moves: 0, paths: 0, files: 0 };
   for (const key of Object.keys(patch.decisions)) {
-    if (key.startsWith("object:")) {
+    // A version of an object taken back is a decision about one object.
+    if (key.startsWith("object:") || key.startsWith("restore:")) {
       counts.objects += 1;
     } else if (key.startsWith("move:")) {
       counts.moves += 1;

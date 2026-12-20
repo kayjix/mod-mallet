@@ -682,10 +682,13 @@ function Conflicts({
         return (
           <div className="patch-conflict" key={other.id}>
             <p>{p.conflict(conflict.first.name, conflict.second.name, conflict.places.length)}</p>
-            <ul className="patch-conflict-places">
-              {conflict.places.slice(0, 8).map((place) => {
+            <CappedList
+              className="patch-conflict-places"
+              items={conflict.places}
+              size={8}
+              render={(place) => {
                 const spot = spots.get(place.key);
-                const text = spot === undefined ? place.key : spot.objects;
+                const text = spot === undefined ? p.conflictPlaceGone : spot.objects;
                 return (
                   <li key={place.key}>
                     {spot === undefined ? (
@@ -701,8 +704,8 @@ function Conflicts({
                     )}
                   </li>
                 );
-              })}
-            </ul>
+              }}
+            />
             <span className="relief-object-buttons">
               {[conflict.first, conflict.second].map((winner) => {
                 const loser = winner.id === conflict.first.id ? conflict.second : conflict.first;

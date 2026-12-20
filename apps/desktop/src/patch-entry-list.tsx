@@ -318,8 +318,9 @@ export function EntryList({
       </Toolbar>
       {buckets.length === 0 && <p className="aside">{c.noMatch}</p>}
       {pairs.length > 0 && <PairBuckets buckets={pairs} list={list} open={searching} />}
-      {loose.map((bucket) => (
-        <EntryPage key="loose" entries={bucket.entries} list={list} />
+      {loose.map((bucket, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: loose buckets have no id of their own, and they come in a fixed order.
+        <EntryPage key={`loose-${index}`} entries={bucket.entries} list={list} />
       ))}
     </section>
   );

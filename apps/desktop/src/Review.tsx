@@ -1100,9 +1100,7 @@ export function CollisionsStep({
       return !hide || (fate !== "game" && fate !== "locked");
     });
     if (allowed.length === 0) {
-      setNote(
-        r.pickedStays(mine.length > 0 ? c.partsCount(mine.length) : pluginName(sides[0] ?? "")),
-      );
+      setNote(mine.length > 0 ? r.pickedStays(c.partsCount(mine.length)) : r.pickedNoneOfThese);
       return;
     }
     const ids = allowed.map((object) => object.id);

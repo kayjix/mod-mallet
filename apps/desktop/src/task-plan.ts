@@ -240,7 +240,7 @@ function groupsOf(
 }
 
 /** The worst impact among findings; a note where there are none. */
-function worstOf(
+export function worstOf(
   findings: RenderedFinding[],
   impactOf: (rendered: RenderedFinding) => Impact,
 ): Impact {

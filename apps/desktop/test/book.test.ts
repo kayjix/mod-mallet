@@ -7,6 +7,8 @@ import {
   activePatch,
   bookFromChoices,
   countedChoices,
+  duelIdOf,
+  duelKey,
   withChange,
   withDuplicate,
   withLoaded,
@@ -100,4 +102,10 @@ test("a loaded patch by somebody else is never the one being edited", () => {
     decisions: { [spot]: "Town.esp" },
   });
   assert.equal(activePatch(loaded)?.id, newId);
+});
+
+test("the id of a duel does not depend on which thing comes first", () => {
+  assert.equal(duelIdOf("mod:v:b", "mod:v:a"), "duel:mod:v:a|mod:v:b");
+  assert.equal(duelIdOf("mod:v:a", "mod:v:b"), duelIdOf("mod:v:b", "mod:v:a"));
+  assert.equal(duelKey("duel:x|y"), "duel:duel:x|y");
 });

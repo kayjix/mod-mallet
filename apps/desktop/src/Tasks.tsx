@@ -41,6 +41,7 @@ import {
   planView,
   rowModsOf,
   TO_DO,
+  worstOf,
 } from "./task-plan";
 import { useTaskRowTexts } from "./task-row-texts";
 import { ToolHint } from "./tool-hint";
@@ -138,16 +139,13 @@ export function TaskList({
 /** A group of `arrange.ts` as the task page plans one. */
 function planned(part: string, group: Group): Planned {
   const mods = [...new Set(group.findings.flatMap(rowModsOf))];
-  const impacts = group.findings.map(impactOf);
-  const order: Impact[] = ["crash", "broken", "quality", "scan", "note", "advice"];
-  const impact = order.find((level) => impacts.includes(level)) ?? "note";
   return {
     key: `${part}/${group.kind}`,
     kind: group.kind,
     title: group.title,
     findings: group.findings,
     mods,
-    impact,
+    impact: worstOf(group.findings, impactOf),
   };
 }
 

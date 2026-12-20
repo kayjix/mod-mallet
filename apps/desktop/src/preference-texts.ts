@@ -67,7 +67,7 @@ export interface PreferenceTexts {
   learningLabel: string;
   learningNote: string;
   learned: string;
-  learnedNone: (min: number) => string;
+  learnedNone: (min: number, share: number, opponents: number) => string;
   inUse: string;
   turnedOff: string;
   turnOff: string;
@@ -176,8 +176,8 @@ const en: PreferenceTexts = {
   learningNote:
     "Decisions you made by taking a suggestion count a quarter; those made by applying a preference do not count.",
   learned: "Learned from your decisions",
-  learnedNone: (min) =>
-    `Nothing clear yet. A preference shows once you kept a mod at least ${min} times, and 4 out of 5 times or more.`,
+  learnedNone: (min, share, opponents) =>
+    `Nothing clear yet. A preference shows once your decisions for a mod add up to ${min}, it won ${share} % of them or more, and it won against at least ${opponents} other mods.`,
   inUse: "in use",
   turnedOff: "turned off",
   turnOff: "Turn off",
@@ -287,8 +287,8 @@ const de: PreferenceTexts = {
   learningNote:
     "Entscheidungen, bei denen du einen Vorschlag übernommen hast, zählen ein Viertel; solche, die durch eine angewandte Vorliebe entstanden, zählen nicht.",
   learned: "Aus deinen Entscheidungen gelernt",
-  learnedNone: (min) =>
-    `Noch nichts Eindeutiges. Eine Vorliebe erscheint, sobald du eine Mod mindestens ${min}-mal behalten hast, und zwar 4 von 5 Mal oder öfter.`,
+  learnedNone: (min, share, opponents) =>
+    `Noch nichts Eindeutiges. Eine Vorliebe erscheint, sobald deine Entscheidungen für eine Mod zusammen ${min} ergeben, sie davon ${share} % oder mehr gewonnen hat und gegen mindestens ${opponents} andere Mods.`,
   inUse: "in Gebrauch",
   turnedOff: "ausgeschaltet",
   turnOff: "Ausschalten",

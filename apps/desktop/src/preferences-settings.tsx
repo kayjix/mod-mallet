@@ -7,7 +7,7 @@ import { useSession } from "./Actions";
 import { ActionFailure } from "./action-failure";
 import { PreferencePreview } from "./preference-offer";
 import { usePreferenceTexts } from "./preference-texts";
-import { isTopic, MIN_DECISIONS, type Rule, TOPICS } from "./preferences";
+import { isTopic, MIN_DECISIONS, MIN_OPPONENTS, MIN_SHARE, type Rule, TOPICS } from "./preferences";
 import { type Preferences, usePreferences } from "./preferences-ui";
 import { Select } from "./ui/controls";
 import { DisclosureMark } from "./ui/disclosure";
@@ -100,7 +100,9 @@ export function PreferencesSection() {
           </div>
           <div className="panel-body">
             {learned.length === 0 ? (
-              <EmptyState>{p.learnedNone(MIN_DECISIONS)}</EmptyState>
+              <EmptyState>
+                {p.learnedNone(MIN_DECISIONS, Math.round(MIN_SHARE * 100), MIN_OPPONENTS)}
+              </EmptyState>
             ) : (
               <ul className="preference-list">
                 {learned.map((entry) => {

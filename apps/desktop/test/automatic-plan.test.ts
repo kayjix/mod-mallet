@@ -237,3 +237,12 @@ test("a run limited to one sort goes through only the steps that sort needs", ()
   assert.equal(stepsOfScope("cleanup").has("patch"), false);
   assert.equal(stepsOfScope("patch").has("places"), false);
 });
+
+test("a refused door merge is listed for the places' step, not dropped", () => {
+  const { requests, left } = findingsPlan([finding("d", "doors.merge-refused")], new Set());
+  assert.deepEqual(requests, []);
+  assert.deepEqual(
+    left.map((item) => [item.id, item.why, item.step]),
+    [["d", "merge-refused", "places"]],
+  );
+});

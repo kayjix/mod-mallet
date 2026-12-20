@@ -55,9 +55,12 @@ export const restoreKey = (object: ObjectRef) => `${RESTORE}${object.plugin}|${o
 export const isRestoreKey = (key: string) => key.startsWith(RESTORE);
 
 /** The object a restore's key names. */
-export function objectOfRestoreKey(key: string): ObjectRef {
+export function objectOfRestoreKey(key: string): ObjectRef | null {
   const bar = key.lastIndexOf("|");
-  return { plugin: key.slice(RESTORE.length, bar), localId: Number(key.slice(bar + 1)) };
+  const localId = Number(key.slice(bar + 1));
+  return bar <= RESTORE.length || !Number.isInteger(localId)
+    ? null
+    : { plugin: key.slice(RESTORE.length, bar), localId };
 }
 
 const triple = (value: unknown): [number, number, number] | null => {
