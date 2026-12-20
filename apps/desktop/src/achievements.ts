@@ -376,8 +376,3 @@ export function useProgress(): Progress {
     getProgress,
   );
 }
-
-/** For tests: forgets everything remembered. */
-export function resetProgress(): void {
-  keep(emptyProgress());
-}

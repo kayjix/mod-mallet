@@ -17,11 +17,7 @@ export interface OverviewTexts {
   verdict: Record<Verdict, string>;
   verdictNote: Record<Verdict, string>;
   scoreOf: string;
-  reasonsTitle: string;
   impact: Record<Impact | "collisions", string>;
-  reasonOpenSpots: string;
-  reasonWaitingSpots: string;
-  reasonFindings: (title: string, count: number) => string;
   go: Record<Target, string>;
   points: (points: number) => string;
   nothingLowers: string;
@@ -32,9 +28,6 @@ export interface OverviewTexts {
 
   step: Record<Step, { title: string; hint: string }>;
   optional: string;
-  crashTag: string;
-  adviceEmpty: string;
-  showFolded: (count: number) => string;
   worklistOpen: string;
   pairOpen: string;
   spotToWorklist: string;
@@ -66,7 +59,6 @@ export interface OverviewTexts {
   decideInWorklist: string;
   wins: (topic: string, winner: string) => string;
   undecidedTopic: (topic: string) => string;
-  nothingAbout: string;
 }
 
 const en: OverviewTexts = {
@@ -82,7 +74,6 @@ const en: OverviewTexts = {
       "Something still open is known to crash the game or keep it from starting. Deal with that first.",
   },
   scoreOf: "of 100",
-  reasonsTitle: "What lowers it most",
   impact: {
     crash: "can crash",
     broken: "wrong in the game",
@@ -92,9 +83,6 @@ const en: OverviewTexts = {
     scan: "not read",
     collisions: "collisions",
   },
-  reasonOpenSpots: "Collision spots not decided yet",
-  reasonWaitingSpots: "Decided spots that are not in the patch yet",
-  reasonFindings: (title, count) => (count === 1 ? title : `${title} (${count})`),
   go: {
     tasks: "To what is open",
     collisions: "To the collisions",
@@ -154,9 +142,6 @@ const en: OverviewTexts = {
     },
   },
   optional: "optional",
-  crashTag: "can crash",
-  adviceEmpty: "No recommendations at the moment.",
-  showFolded: (count) => (count === 1 ? "Show 1" : `Show ${count}`),
   worklistOpen: "Open in the worklist",
   pairOpen: "Open the pair",
   spotToWorklist: "In the worklist",
@@ -205,7 +190,6 @@ const en: OverviewTexts = {
   decideInWorklist: "Decide in the worklist",
   wins: (topic, winner) => `${topic}: ${winner} wins`,
   undecidedTopic: (topic) => `${topic}: not decided`,
-  nothingAbout: "Mod Mallet found nothing about this mod.",
 };
 
 const de: OverviewTexts = {
@@ -222,7 +206,6 @@ const de: OverviewTexts = {
       "Etwas noch Offenes bringt das Spiel bekanntermaßen zum Absturz oder lässt es nicht starten. Das zuerst erledigen.",
   },
   scoreOf: "von 100",
-  reasonsTitle: "Was am meisten abzieht",
   impact: {
     crash: "Absturzgefahr",
     broken: "Fehler im Spiel",
@@ -232,9 +215,6 @@ const de: OverviewTexts = {
     scan: "nicht gelesen",
     collisions: "Kollisionen",
   },
-  reasonOpenSpots: "Kollisionsstellen noch nicht entschieden",
-  reasonWaitingSpots: "Entschiedene Stellen, die noch nicht im Patch sind",
-  reasonFindings: (title, count) => (count === 1 ? title : `${title} (${count})`),
   go: {
     tasks: "Zu dem, was offen ist",
     collisions: "Zu den Kollisionen",
@@ -294,9 +274,6 @@ const de: OverviewTexts = {
     },
   },
   optional: "freiwillig",
-  crashTag: "Absturzgefahr",
-  adviceEmpty: "Gerade keine Empfehlungen.",
-  showFolded: (count) => (count === 1 ? "1 zeigen" : `${count} zeigen`),
   worklistOpen: "In der Kollisionsliste öffnen",
   pairOpen: "Das Paar öffnen",
   spotToWorklist: "In der Kollisionsliste",
@@ -345,7 +322,6 @@ const de: OverviewTexts = {
   decideInWorklist: "In der Kollisionsliste entscheiden",
   wins: (topic, winner) => `${topic}: ${winner} gewinnt`,
   undecidedTopic: (topic) => `${topic}: nicht entschieden`,
-  nothingAbout: "Mod Mallet hat zu dieser Mod nichts gefunden.",
 };
 
 export const overviewTexts: Record<Lang, OverviewTexts> = { en, de };

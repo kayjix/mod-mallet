@@ -55,10 +55,7 @@ export interface PatchTexts {
   confirmForget: (decisions: number) => string;
   forgotten: string;
 
-  modsTitle: string;
   modsNote: string;
-  modMissing: (mod: string, decisions: number) => string;
-  modOff: (mod: string, decisions: number) => string;
   modCount: (decisions: number) => string;
 
   groups: Record<"collisions" | "objects" | "moves" | "paths" | "files" | "other", string>;
@@ -91,21 +88,17 @@ export interface PatchTexts {
   numbered: (number: string) => string;
   notFound: string;
   waits: string;
-  waitsHint: string;
-  tickHint: string;
   goHint: string;
   moveMenu: string;
   moveTo: (name: string) => string;
   copyTo: (name: string) => string;
   moveAll: string;
 
-  conflictsTitle: string;
   conflict: (first: string, second: string, places: number) => string;
   conflictNote: string;
   keep: (name: string) => string;
   keepHint: (other: string) => string;
   foreignConflict: (name: string) => string;
-  thisPatch: string;
 
   unknownInstalled: (name: string, objects: number) => string;
   takeInstalled: string;
@@ -114,7 +107,6 @@ export interface PatchTexts {
   open: (spots: number, pairs: number) => string;
   toCollisions: string;
   emptyBook: string;
-  autoRepairTitle: string;
   autoRepairNote: string;
   autoRepairSummary: (places: number, off: number) => string;
   autoRepairTick: string;
@@ -127,8 +119,6 @@ export interface PatchTexts {
   editingBanner: string;
   edit: string;
   editHint: string;
-  inGameOn: string;
-  inGameOff: string;
   inPatchNote: string;
   patchLabel: (name: string) => string;
 }
@@ -228,13 +218,8 @@ const en: PatchTexts = {
     `Forget all ${plural(decisions, "decision", "decisions")} of this patch? The views then show these places as undecided. You can undo it right after.`,
   forgotten: "The decisions of this patch were forgotten.",
 
-  modsTitle: "Mods this patch is about",
   modsNote:
     "A decision about a mod you don't have, or have switched off, does nothing in the game and needs nothing from you.",
-  modMissing: (mod, decisions) =>
-    `You don't have ${mod}; its ${plural(decisions, "decision", "decisions")} in this patch do nothing and need no decision.`,
-  modOff: (mod, decisions) =>
-    `${mod} is switched off; its ${plural(decisions, "decision", "decisions")} in this patch wait until you switch it on again.`,
   modCount: (decisions) => plural(decisions, "decision", "decisions"),
 
   groups: {
@@ -273,16 +258,12 @@ const en: PatchTexts = {
   numbered: (number) => `object ${number}`,
   notFound: "the last scan did not find this place",
   waits: "waits",
-  waitsHint: "A mod it is about is switched off; the decision counts again when you switch it on.",
-  tickHint:
-    "Untick to keep the decision without it counting; Map collisions and the 3D views show the result at once.",
   goHint: "Show where it was decided",
   moveMenu: "Move or copy…",
   moveTo: (name) => `Move to “${name}”`,
   copyTo: (name) => `Copy to “${name}”`,
   moveAll: "Move or copy all…",
 
-  conflictsTitle: "Patches that disagree",
   conflict: (first, second, places) =>
     `“${first}” and “${second}” decide ${plural(places, "place", "places")} differently.`,
   conflictNote:
@@ -291,7 +272,6 @@ const en: PatchTexts = {
   keepHint: (other) => `Unticks these decisions in “${other}”.`,
   foreignConflict: (name) =>
     `“${name}” is somebody else’s patch; Mod Mallet does not change it. Keep your own decision with the button, or switch one of the two patches off. A compatibility patch that settles this in the game comes later.`,
-  thisPatch: "this patch",
 
   unknownInstalled: (name, objects) =>
     `The game has the patch “${name}” (${plural(objects, "object", "objects")}), which Mod Mallet does not list yet.`,
@@ -300,7 +280,6 @@ const en: PatchTexts = {
     `The old mod “${mod}” is still on. Its moves and paths are part of your patch now; once that is installed, switch the old mod off so that nothing is done twice.`,
   switchOldOff: "Switch the old mod off",
   emptyBook: "No patch yet. Start one, or load one somebody shared.",
-  autoRepairTitle: "Paths repaired by the patch itself",
   autoRepairNote:
     "Where this patch hides something characters walk on, Mod Mallet repairs the paths there when it writes the patch, on the ground below. It only changes a path where the one the game uses runs over a hidden object; where another mod's path already goes around it, nothing is changed.",
   autoRepairSummary: (places, off) =>
@@ -319,8 +298,6 @@ const en: PatchTexts = {
   editingBanner: "You are editing this patch: what you decide anywhere in Mod Mallet goes into it.",
   edit: "Edit this patch",
   editHint: "From now on, what you decide goes into this patch.",
-  inGameOn: "on in the game",
-  inGameOff: "off in the game",
   inPatchNote:
     "These come with this patch: installing it brings them into the game, with no mod of their own.",
   patchLabel: (name) => `patch “${name}”`,
@@ -425,13 +402,8 @@ const de: PatchTexts = {
     `Alle ${decisions === 1 ? "1 Entscheidung" : `${decisions} Entscheidungen`} dieses Patches vergessen? Die Ansichten zeigen diese Stellen dann als nicht entschieden. Du kannst es direkt danach rückgängig machen.`,
   forgotten: "Die Entscheidungen dieses Patches wurden vergessen.",
 
-  modsTitle: "Mods, um die es in diesem Patch geht",
   modsNote:
     "Eine Entscheidung über eine Mod, die du nicht hast oder ausgeschaltet hast, bewirkt im Spiel nichts und braucht nichts von dir.",
-  modMissing: (mod, decisions) =>
-    `Du hast ${mod} nicht; ${decisions === 1 ? "seine 1 Entscheidung" : `seine ${decisions} Entscheidungen`} in diesem Patch bewirken nichts und brauchen keine Entscheidung.`,
-  modOff: (mod, decisions) =>
-    `${mod} ist ausgeschaltet; ${decisions === 1 ? "seine 1 Entscheidung" : `seine ${decisions} Entscheidungen`} in diesem Patch warten, bis du die Mod wieder einschaltest.`,
   modCount: (decisions) => (decisions === 1 ? "1 Entscheidung" : `${decisions} Entscheidungen`),
 
   groups: {
@@ -471,17 +443,12 @@ const de: PatchTexts = {
   numbered: (number) => `Objekt ${number}`,
   notFound: "diese Stelle hat der letzte Scan nicht gefunden",
   waits: "wartet",
-  waitsHint:
-    "Eine Mod, um die es geht, ist ausgeschaltet; die Entscheidung zählt wieder, wenn du sie einschaltest.",
-  tickHint:
-    "Abhaken behält die Entscheidung, ohne dass sie zählt; Karten-Kollisionen und die 3D-Ansichten zeigen das Ergebnis sofort.",
   goHint: "Zeigen, wo das entschieden wurde",
   moveMenu: "Verschieben oder kopieren…",
   moveTo: (name) => `Nach „${name}“ verschieben`,
   copyTo: (name) => `Nach „${name}“ kopieren`,
   moveAll: "Alle verschieben oder kopieren…",
 
-  conflictsTitle: "Patches, die sich widersprechen",
   conflict: (first, second, places) =>
     `„${first}“ und „${second}“ entscheiden ${places === 1 ? "1 Stelle" : `${places} Stellen`} verschieden.`,
   conflictNote:
@@ -490,7 +457,6 @@ const de: PatchTexts = {
   keepHint: (other) => `Hakt diese Entscheidungen in „${other}“ ab.`,
   foreignConflict: (name) =>
     `„${name}“ ist der Patch von jemand anderem; Mod Mallet ändert ihn nicht. Behalte mit dem Knopf deine eigene Entscheidung, oder schalte einen der beiden Patches aus. Ein Kompatibilitäts-Patch, der das im Spiel regelt, kommt später.`,
-  thisPatch: "diesen Patch",
 
   unknownInstalled: (name, objects) =>
     `Im Spiel ist der Patch „${name}“ (${objects === 1 ? "1 Objekt" : `${objects} Objekte`}), den Mod Mallet noch nicht aufführt.`,
@@ -499,7 +465,6 @@ const de: PatchTexts = {
     `Die alte Mod „${mod}“ ist noch eingeschaltet. Ihre Verschiebungen und Wege gehören jetzt zu deinem Patch; sobald der installiert ist, schalte die alte Mod aus, damit nichts doppelt geschieht.`,
   switchOldOff: "Alte Mod ausschalten",
   emptyBook: "Noch kein Patch. Beginne einen, oder lade einen, den jemand geteilt hat.",
-  autoRepairTitle: "Wege, die der Patch selbst repariert",
   autoRepairNote:
     "Wo dieser Patch etwas ausblendet, über das Figuren laufen, repariert Mod Mallet beim Schreiben des Patches die Wege dort, auf dem Boden darunter. Es ändert einen Weg nur, wo der, den das Spiel nimmt, über ein ausgeblendetes Objekt führt; wo der Weg einer anderen Mod schon darum herumführt, bleibt alles, wie es ist.",
   autoRepairSummary: (places, off) =>
@@ -520,8 +485,6 @@ const de: PatchTexts = {
     "Du bearbeitest diesen Patch: Was du irgendwo in Mod Mallet entscheidest, kommt hinein.",
   edit: "Diesen Patch bearbeiten",
   editHint: "Ab jetzt kommt, was du entscheidest, in diesen Patch.",
-  inGameOn: "im Spiel an",
-  inGameOff: "im Spiel aus",
   inPatchNote:
     "Diese kommen mit diesem Patch: Installierst du ihn, sind sie im Spiel, ohne eigene Mod.",
   patchLabel: (name) => `Patch „${name}“`,

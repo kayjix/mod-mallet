@@ -244,3 +244,14 @@ test("hiding a mod's part at every spot of a passage names the parts no spot nam
     matchKey(crate.object),
   ]);
 });
+
+test("where characters walk is not read: every part counts as walked on, not as free", () => {
+  const unknown = passageFacts(tied as never, null, null);
+  const notAsked = passageFacts(tied as never, null);
+  assert.equal(fateOf(wall.object, unknown), "walked");
+  assert.equal(fateOf(townWall.object, unknown), "walked");
+  assert.equal(fateOf(wall.object, notAsked), "go");
+  const known = passageFacts(tied as never, null, new Map([[matchKey(wall.object), 2]]));
+  assert.equal(fateOf(wall.object, known), "walked");
+  assert.equal(fateOf(townWall.object, known), "go");
+});

@@ -10,11 +10,9 @@ import { distinctPoints, groupPoints, reachSummary } from "./apart.ts";
 import type { Api } from "./api";
 import type { ObjectMove, ObjectRef, PathBuildCheck } from "./generated/path-build-check";
 import type { PathConflict, PathStack } from "./generated/rendered-report";
+import { CELL } from "./map-places.ts";
 import type { RelayArea } from "./paths-relay.ts";
 import { relayBuild } from "./paths-relay.ts";
-
-/** The width of a cell in game units. */
-const CELL = 4096;
 
 /** The cell of the worldspace `place` that `centre` lies in, as the region laid anew names it. */
 export function relayLocation(place: string, centre: readonly [number, number]) {

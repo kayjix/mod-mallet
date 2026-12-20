@@ -5,6 +5,7 @@
 // that undoes it: show it again, or, where a pair's or a passage's decision
 // hid it, show this one alone.
 
+import { objectHex, pluginName } from "./plugin-names";
 import "./object-reason.css";
 import { Crosshair } from "lucide-react";
 import { createContext, type ReactNode, useContext, useId, useState } from "react";
@@ -72,9 +73,6 @@ export function spotName(spot: MapSpot): string {
   return names.join(" · ");
 }
 
-/** A plugin's name without its extension. */
-const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
-
 /** Where an object picked in a view stands. */
 export function whereaboutsOf(
   object: AreaObject,
@@ -138,9 +136,7 @@ export function ObjectReason({
   const nameOf = (other: ObjectRef) => {
     const found = around?.find((candidate) => matchKey(candidate.id) === matchKey(other));
     return (
-      found?.name ??
-      found?.model.split("/").pop() ??
-      r.unnamed(other.plugin, other.localId.toString(16).padStart(6, "0").toUpperCase())
+      found?.name ?? found?.model.split("/").pop() ?? r.unnamed(other.plugin, objectHex(other))
     );
   };
   const plugins = [...new Set((why.spot?.parts ?? []).map((part) => part.plugin))];
@@ -149,7 +145,7 @@ export function ObjectReason({
       case "spot":
         return r.spot(spot);
       case "pair":
-        return r.pair(short(plugins[0] ?? ""), short(plugins[1] ?? ""));
+        return r.pair(pluginName(plugins[0] ?? ""), pluginName(plugins[1] ?? ""));
       case "door":
         return r.door;
       case "passage":

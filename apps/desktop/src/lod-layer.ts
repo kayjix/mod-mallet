@@ -5,6 +5,7 @@
 // used; until a finer block is there, the coarser one is drawn.
 
 import type { Api } from "./api";
+import { bytesOf } from "./base64";
 import type { LodMesh } from "./generated/lod-mesh";
 import type { LodTile } from "./generated/lod-tiles";
 import { type Mat4, program, type Vec3 } from "./gl";
@@ -156,15 +157,6 @@ interface Loaded {
 type Shared = WebGLTexture | "loading" | "missing";
 
 const key = (level: number, x: number, y: number) => `${level}.${x}.${y}`;
-
-function bytesOf(base64: string): ArrayBuffer {
-  const text = atob(base64);
-  const bytes = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index++) {
-    bytes[index] = text.charCodeAt(index);
-  }
-  return bytes.buffer;
-}
 
 /** The texture paths the surfaces of a loaded block name. */
 function texturesOf(entry: Loaded): string[] {

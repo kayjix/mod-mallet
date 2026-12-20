@@ -11,7 +11,6 @@ export interface CollisionsTexts {
   openThePair: string;
   showOnMap: string;
   compareFiles: string;
-  aroundWaiting: string;
   aroundPreview: (plugin: string) => string;
   aroundCareful: (count: number) => string;
   aroundCarefulHint: string;
@@ -30,8 +29,6 @@ export interface CollisionsTexts {
    */
   aroundHideHere: (count: number, level: number) => string;
   aroundHideHint: string;
-  /** With the magic wand off, how to hide more of a mod here at once. */
-  aroundRaise: string;
   partsShow: (count: number) => string;
   partsHide: (count: number) => string;
   partsSomeTied: (count: number) => string;
@@ -48,7 +45,6 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
     openThePair: "Decide this pair as a whole",
     showOnMap: "Show on the map",
     compareFiles: "Compare their files",
-    aroundWaiting: "Come close to the spot in 3D to see what the magic wand takes along here.",
     aroundPreview: (plugin) =>
       `Look at it without ${plugin}'s objects around here, without deciding`,
     hiddenWhenOn:
@@ -72,7 +68,6 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
     },
     aroundHideHint:
       "What the magic wand above the view takes along from this mod's part here, at the level it is set to. Set another level to take more or less.",
-    aroundRaise: "To hide more of this mod here at once, raise the magic wand above the view.",
     partsShow: (count) => `Show these ${count} again`,
     partsHide: (count) => `Hide these ${count}`,
     partsSomeTied: (count) => `${count} of them the game relies on and stay. `,
@@ -94,7 +89,6 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
     openThePair: "Dieses Paar als Ganzes entscheiden",
     showOnMap: "Auf der Karte zeigen",
     compareFiles: "Ihre Dateien vergleichen",
-    aroundWaiting: "Komm in 3D nah an die Stelle, um zu sehen, was der Zauberstab hier mitnimmt.",
     aroundPreview: (plugin) => `Ohne die Objekte von ${plugin} hier ansehen, ohne zu entscheiden`,
     hiddenWhenOn:
       "Eine Entscheidung zu einer ausgeschalteten Mod würde es ausblenden. Sie wartet, bis die Mod wieder an ist.",
@@ -118,8 +112,6 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
     },
     aroundHideHint:
       "Was der Zauberstab über der Ansicht von dem Teil dieser Mod hier mitnimmt, auf der Stufe, auf der er steht. Stell eine andere Stufe ein, um mehr oder weniger zu nehmen.",
-    aroundRaise:
-      "Um mehr von dieser Mod hier auf einmal auszublenden, stell den Zauberstab über der Ansicht höher.",
     partsShow: (count) => `Diese ${count} wieder zeigen`,
     partsHide: (count) => `Diese ${count} ausblenden`,
     partsSomeTied: (count) => `${count} davon braucht das Spiel; die bleiben. `,

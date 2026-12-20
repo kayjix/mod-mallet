@@ -28,6 +28,7 @@ import {
   drawLabels,
   isMajor,
   isShown,
+  KINDS_WORST_FIRST,
   kindOf,
   kindVariable,
   type Label,
@@ -75,9 +76,6 @@ export interface SpotLook {
   kind: WorkKind;
   decided: boolean;
 }
-
-/** The kinds of the worklist, the worst first. */
-const WORST_FIRST: WorkKind[] = ["duplicate", "door", "overlap", "deep", "touch"];
 
 const scanLook = (spot: MapSpot): SpotLook => ({ kind: kindOf(spot), decided: false });
 
@@ -1090,7 +1088,8 @@ export function Grid({
         context.beginPath();
         const looks = found.map(look);
         const open = looks.filter((one) => !one.decided);
-        const kind = WORST_FIRST.find((one) => open.some((found) => found.kind === one)) ?? "touch";
+        const kind =
+          KINDS_WORST_FIRST.find((one) => open.some((found) => found.kind === one)) ?? "touch";
         const decided = open.length === 0;
         const scale = decided || kind === "touch" ? 0.2 : 0.3;
         context.arc(

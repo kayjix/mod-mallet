@@ -32,32 +32,3 @@
   margin: var(--space-2) 0 0;
   font-size: 0.82rem;
 }
-
-.duel-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-}
-
-.duel-line-names {
-  font-weight: 600;
-}
-
-.duel-line-topics {
-  font-size: 0.85rem;
-}
-
-.duel-line-state {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.duel-line[data-decided="true"] .duel-line-state {
-  color: var(--ok);
-}

@@ -12,6 +12,7 @@
 // texture of the game's level of detail, or else with the vertex colours.
 
 import type { Api } from "./api";
+import { bytesOf } from "./base64.ts";
 import type { AreaLand, LandCell, LandQuarter } from "./generated/area-land";
 import type { LodMesh } from "./generated/lod-mesh";
 import { type Mat4, program } from "./gl";
@@ -150,15 +151,6 @@ interface Block {
   level: number;
   x: number;
   y: number;
-}
-
-function bytesOf(base64: string): ArrayBuffer {
-  const text = atob(base64);
-  const bytes = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index++) {
-    bytes[index] = text.charCodeAt(index);
-  }
-  return bytes.buffer;
 }
 
 /**
@@ -399,7 +391,7 @@ export class LandLayer {
 
   /** The height of the water's surface over a point, in game units; null where the cell has none or is not shown. */
   waterAt(x: number, y: number): number | null {
-    return this.waters.get(`${Math.floor(x / 4096)}.${Math.floor(y / 4096)}`) ?? null;
+    return this.waters.get(`${Math.floor(x / CELL)}.${Math.floor(y / CELL)}`) ?? null;
   }
 
   /** Fetches the ground within `radius` game units of `x`, `y`. */

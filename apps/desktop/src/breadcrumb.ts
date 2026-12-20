@@ -3,6 +3,7 @@
 // so that it can be tested without the window.
 
 import type { MapSpot } from "./generated/rendered-report";
+import { worldOrCell } from "./map-places.ts";
 import { type PlaceRef, placeName } from "./place-file.ts";
 import type { ViewName } from "./views";
 
@@ -29,7 +30,7 @@ export function shortCrumb(text: string): string {
 
 /** Where a spot is: the world it lies in, or the cell of the interior. */
 export function spotPlace(spot: MapSpot): string {
-  return spot.location.type === "exterior" ? spot.location.world : spot.location.cell;
+  return worldOrCell(spot.location);
 }
 
 /**

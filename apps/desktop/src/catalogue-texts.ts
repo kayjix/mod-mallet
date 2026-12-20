@@ -73,10 +73,6 @@ export interface CatalogueTexts {
   versionPartlyInGame: (shown: number, of: number) => string;
   looseFiles: string;
   versionChosen: string;
-  /** On a version's card: it is what the game shows, and the user chose it. */
-  versionInGameChosen: string;
-  /** On a version's card: chosen, but the game does not show all of it yet. */
-  versionChosenNotYet: string;
   versionChosenNotYetHint: string;
   /** In the list of things: the user chose a version of this one. */
   rowChosen: string;
@@ -258,8 +254,6 @@ const en: CatalogueTexts = {
   versionPartlyInGame: (shown, of) => `${shown} of ${of} in the game`,
   looseFiles: "Loose files without a mod",
   versionChosen: "your choice",
-  versionInGameChosen: "In the game · chosen by you",
-  versionChosenNotYet: "Chosen by you · not all of it in the game yet",
   versionChosenNotYetHint:
     "You put this version into the game. Vortex has to deploy before the game shows all its files; if it stays like this, another mod's loose file may still win.",
   rowChosen: "Chosen by you",
@@ -393,8 +387,6 @@ const de: CatalogueTexts = {
   versionPartlyInGame: (shown, of) => `${shown} von ${of} im Spiel`,
   looseFiles: "Lose Dateien ohne Mod",
   versionChosen: "deine Wahl",
-  versionInGameChosen: "Im Spiel · von dir gewählt",
-  versionChosenNotYet: "Von dir gewählt · noch nicht alles im Spiel",
   versionChosenNotYetHint:
     "Du hast diese Fassung ins Spiel genommen. Vortex muss erst bereitstellen, bevor das Spiel alle ihre Dateien zeigt; bleibt es so, gewinnt vielleicht noch eine lose Datei einer anderen Mod.",
   rowChosen: "Von dir gewählt",

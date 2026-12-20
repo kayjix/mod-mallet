@@ -4,6 +4,7 @@
 // game with hundreds of models, each of several textured surfaces. It is
 // there to measure how fast the views draw (see `render-stats.ts`).
 
+import { base64Of } from "../base64";
 import type { AreaObject } from "../generated/area-objects";
 import type { LodMesh } from "../generated/lod-mesh";
 
@@ -106,15 +107,6 @@ function halfOf(name: string): [number, number, number] | undefined {
     return [6 + next() * 60, 6 + next() * 60, 6 + next() * 60];
   }
   return undefined;
-}
-
-function base64Of(numbers: Float32Array | Uint32Array): string {
-  const bytes = new Uint8Array(numbers.buffer);
-  let text = "";
-  for (const byte of bytes) {
-    text += String.fromCharCode(byte);
-  }
-  return btoa(text);
 }
 
 /** How finely each face of a heavy model is cut, in squares per side. */

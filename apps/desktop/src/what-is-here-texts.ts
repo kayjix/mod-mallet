@@ -24,8 +24,6 @@ export interface WhatIsHereTexts {
   takeHint: string;
   reset: string;
   alternatives: (count: number) => string;
-  inCatalogue: string;
-  notInCatalogue: string;
   duels: string;
   duelWins: (side: string) => string;
   duelOpen: string;
@@ -71,8 +69,6 @@ const en: WhatIsHereTexts = {
     "Asks the mod manager to take this version's files for the game. Everything that uses the model changes, not only this object.",
   reset: "Take my choice back",
   alternatives: (count) => (count === 1 ? "1 other version" : `${count} other versions`),
-  inCatalogue: "Show in the catalogue",
-  notInCatalogue: "This model is not a thing of the catalogue.",
   duels: "Mods competing for this mesh",
   duelWins: (side) => `${side} wins`,
   duelOpen: "Not decided",
@@ -119,8 +115,6 @@ const de: WhatIsHereTexts = {
     "Bittet die Modverwaltung, die Dateien dieser Version für das Spiel zu nehmen. Alles, was das Modell nutzt, ändert sich, nicht nur dieses Objekt.",
   reset: "Meine Wahl zurücknehmen",
   alternatives: (count) => (count === 1 ? "1 andere Version" : `${count} andere Versionen`),
-  inCatalogue: "Im Katalog zeigen",
-  notInCatalogue: "Dieses Modell ist kein Ding des Katalogs.",
   duels: "Mods, die um dieses Mesh streiten",
   duelWins: (side) => `${side} gewinnt`,
   duelOpen: "Nicht entschieden",

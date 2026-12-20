@@ -18,6 +18,7 @@ import { reportSpots } from "./health";
 import { InfoTip } from "./info-tip";
 import { LoadingLine } from "./LoadingMallet";
 import { askForMapMode } from "./map-mode";
+import { CELL } from "./map-places";
 import { CM_PER_UNIT } from "./moves";
 import { chooseSpot, pinsOf } from "./patch";
 import { isBuilt } from "./path-builds";
@@ -106,7 +107,7 @@ function usePlaceObjects(place: PlaceRef): AreaObject[] | null | undefined {
     const read =
       place.type === "interior"
         ? api.interiorObjects(place.cell)
-        : api.areaObjects(place.world, (place.x + 0.5) * 4096, (place.y + 0.5) * 4096, 2200);
+        : api.areaObjects(place.world, (place.x + 0.5) * CELL, (place.y + 0.5) * CELL, 2200);
     read.then(
       (found) =>
         live &&

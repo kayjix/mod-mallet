@@ -59,18 +59,6 @@ export function wideFindings(findings: RenderedFinding[], ignored: Set<string>):
     );
 }
 
-/** The suggestion about the mod named `mod`, if there is one. */
-export function wideFor(
-  findings: RenderedFinding[],
-  ignored: Set<string>,
-  mod: string,
-): RenderedFinding | undefined {
-  const wanted = mod.toLowerCase();
-  return wideFindings(findings, ignored).find(
-    (rendered) => textOf(rendered, "mod").toLowerCase() === wanted,
-  );
-}
-
 /** The switch-off action a suggestion offers, if any. */
 function switchOffOf(rendered: RenderedFinding): Action | undefined {
   return rendered.actions.find((available) => available.action.type === "disable-mod")?.action;

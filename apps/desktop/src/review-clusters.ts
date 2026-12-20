@@ -6,14 +6,11 @@ import { objectKey } from "./area-layer";
 import { type Decided, decidedOf as decidedTogether } from "./decisions";
 import type { MapPassage, MapSpot } from "./generated/rendered-report";
 import type { CollisionSpot } from "./health";
-import type { WorkKind } from "./map-places";
+import { KINDS_WORST_FIRST, type WorkKind } from "./map-places";
 import { type PatchChoices, spotKey } from "./patch";
 
 /** Spots of the same two mods this close belong to one cluster, in game units (about 30 m). */
 const CLUSTER_GAP = 2048;
-
-/** The worst collisions first. */
-const KIND_ORDER: WorkKind[] = ["duplicate", "door", "overlap", "deep", "touch"];
 
 /** One spot of a cluster, with its identity among the choices. */
 export interface ClusterSpot {
@@ -126,8 +123,9 @@ export function clustersOf(spots: CollisionSpot[]): Cluster[] {
         ...points.map((point) => Math.hypot(point[0] - centre[0], point[1] - centre[1])),
       );
       const kind =
-        KIND_ORDER.find((candidate) => list.some((member) => member.item.kind === candidate)) ??
-        "touch";
+        KINDS_WORST_FIRST.find((candidate) =>
+          list.some((member) => member.item.kind === candidate),
+        ) ?? "touch";
       clusters.push({
         key: first.key,
         plugins: pluginsOf(first.item),
@@ -140,7 +138,7 @@ export function clustersOf(spots: CollisionSpot[]): Cluster[] {
   }
   return clusters.sort(
     (a, b) =>
-      KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
+      KINDS_WORST_FIRST.indexOf(a.kind) - KINDS_WORST_FIRST.indexOf(b.kind) ||
       b.spots.length - a.spots.length ||
       a.key.localeCompare(b.key),
   );
@@ -230,8 +228,9 @@ export function collisionClusters(spots: CollisionSpot[], passages: MapPassage[]
       return [];
     }
     const kind =
-      KIND_ORDER.find((candidate) => members.some((member) => member.item.kind === candidate)) ??
-      "touch";
+      KINDS_WORST_FIRST.find((candidate) =>
+        members.some((member) => member.item.kind === candidate),
+      ) ?? "touch";
     const [low, high] = [passage.min, passage.max];
     return [
       {

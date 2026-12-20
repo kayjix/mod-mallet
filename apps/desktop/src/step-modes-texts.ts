@@ -21,8 +21,6 @@ export interface StepModesTexts {
   stateInGame: string;
   stateSwitchedOff: string;
   stateNotInstalled: string;
-  workOn: (name: string) => string;
-  workOnHint: string;
   newPatch: string;
   newPatchHint: string;
   newPatchName: string;
@@ -126,8 +124,6 @@ const en: StepModesTexts = {
   stateInGame: "It is in the game.",
   stateSwitchedOff: "It is installed, but switched off in Vortex.",
   stateNotInstalled: "It is not installed yet.",
-  workOn: (name) => `Work on “${name}”`,
-  workOnHint: "What you decide now is added to this patch; what it holds stays.",
   newPatch: "Start a new patch",
   newPatchHint:
     "A new, empty patch. The others stay as they are and keep counting while they are switched on.",
@@ -285,8 +281,6 @@ const de: StepModesTexts = {
   stateInGame: "Er ist im Spiel.",
   stateSwitchedOff: "Er ist installiert, aber in Vortex ausgeschaltet.",
   stateNotInstalled: "Er ist noch nicht installiert.",
-  workOn: (name) => `An „${name}“ arbeiten`,
-  workOnHint: "Was du jetzt entscheidest, kommt zu diesem Patch dazu; was er enthält, bleibt.",
   newPatch: "Neuen Patch beginnen",
   newPatchHint:
     "Ein neuer, leerer Patch. Die anderen bleiben, wie sie sind, und zählen weiter, solange sie eingeschaltet sind.",

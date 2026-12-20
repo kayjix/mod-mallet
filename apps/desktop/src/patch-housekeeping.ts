@@ -55,11 +55,6 @@ export function loadLastAction(report: RenderedReport, patch: BookPatch): Action
   return { type: "load-last", plugins, except };
 }
 
-/** The request that takes keeping the patch's plugins last back. */
-export function stopLoadLastAction(plugins: string[]): Action | null {
-  return plugins.length === 0 ? null : { type: "stop-load-last", plugins };
-}
-
 /**
  * What a patch is written against now: the plugins switched on, without
  * Mod Mallet's own, the mods it is about with their versions, and whether

@@ -39,14 +39,12 @@ export interface PromiseTexts {
   waitPaths: string;
   waitChecks: string;
   everything: string;
-  everythingTitle: string;
 
   more: string;
   readTitle: string;
   close: string;
   /** A line of the run's report: the promise and what came of it. */
   forecastVsReal: (promised: number, real: number) => string;
-  versionDismiss: string;
 }
 
 const en: PromiseTexts = {
@@ -83,13 +81,11 @@ const en: PromiseTexts = {
   waitPaths: "Paths between places to check",
   waitChecks: "Places to check in the game",
   everything: "Everything that is open",
-  everythingTitle: "Everything that is open",
 
   more: "More",
   readTitle: "What was read",
   close: "Close",
   forecastVsReal: (promised, real) => `Forecast: about ${promised}. Real: ${real}.`,
-  versionDismiss: "Got it",
 };
 
 const de: PromiseTexts = {
@@ -126,13 +122,11 @@ const de: PromiseTexts = {
   waitPaths: "Wege zwischen Orten zum Prüfen",
   waitChecks: "Orte zum Prüfen im Spiel",
   everything: "Alles, was offen ist",
-  everythingTitle: "Alles, was offen ist",
 
   more: "Mehr",
   readTitle: "Was gelesen wurde",
   close: "Schließen",
   forecastVsReal: (promised, real) => `Prognose: etwa ${promised}. Wirklich: ${real}.`,
-  versionDismiss: "Verstanden",
 };
 
 export const promiseTexts: Record<Lang, PromiseTexts> = { en, de };

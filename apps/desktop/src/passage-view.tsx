@@ -24,6 +24,7 @@ import type { PassageSide, RestoredObject, StayingPart } from "./passage-choices
 import { type StayWhy, usePassageTexts } from "./passage-texts";
 import { usePassageTitle } from "./passages";
 import { matchKey } from "./patch";
+import { objectHex, pluginName } from "./plugin-names";
 import { groupsOf } from "./Review";
 import type { Cluster, Decided } from "./review-clusters";
 import { useReviewTexts } from "./review-texts";
@@ -43,9 +44,6 @@ import { Eye } from "./view-tools";
  * version, both, or the game's.
  */
 export type PassageVersion = "now" | PassageSide;
-
-/** A plugin's name without its extension. */
-const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
 
 /** How long the models of the place may take to arrive before measuring anyway, in steps of 400 ms. */
 const PATIENCE = 75;
@@ -234,7 +232,7 @@ function PassageSideColumn({
   return (
     <div className="spot-side passage-side" data-side={side === 0 ? "a" : "b"}>
       <div className="spot-side-head">
-        <strong title={passage.plugins[side]}>{short(passage.plugins[side])}</strong>
+        <strong title={passage.plugins[side]}>{pluginName(passage.plugins[side])}</strong>
       </div>
       <PartRow
         label={p.partsOf(parts.length)}
@@ -335,7 +333,7 @@ export function PassageHead({
   if (passage === undefined) {
     return null;
   }
-  const names = [short(passage.plugins[0]), short(passage.plugins[1])] as const;
+  const names = [pluginName(passage.plugins[0]), pluginName(passage.plugins[1])] as const;
   const kept: PassageSide | undefined = gameKept
     ? "game"
     : decided.type === "kept"
@@ -361,7 +359,7 @@ export function PassageHead({
       : decided.type === "kept"
         ? r.stateKept
         : decided.type === "hidden"
-          ? r.stateHidden(short(decided.plugin))
+          ? r.stateHidden(pluginName(decided.plugin))
           : decided.open === 0
             ? p.withExceptions
             : r.stateMixed(decided.open);
@@ -585,7 +583,7 @@ function bringsBackLine(p: ReturnType<typeof usePassageTexts>, restored: Restore
   const names = [...counts]
     .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
     .join(", ");
-  const by = [...new Set(restored.map(({ restore }) => short(restore.by)))].join(", ");
+  const by = [...new Set(restored.map(({ restore }) => pluginName(restore.by)))].join(", ");
   return p.bringsBack(restored.length, names, by);
 }
 
@@ -657,8 +655,7 @@ function StayList({
   const groups = new Map<string, { name: string; why: StayWhy; objects: ObjectRef[] }>();
   for (const part of stays) {
     const name =
-      names.get(matchKey(part.object)) ||
-      `${part.object.plugin} ${part.object.localId.toString(16).padStart(6, "0").toUpperCase()}`;
+      names.get(matchKey(part.object)) || `${part.object.plugin} ${objectHex(part.object)}`;
     const why = stayWhyOf(part);
     const key = `${name}|${why}`;
     const group = groups.get(key) ?? { name, why, objects: [] };

@@ -10,8 +10,6 @@ export interface TechnicalFilesTexts {
   /** The folded group in the list of files. */
   group: (count: number) => string;
   groupHint: string;
-  /** The heading of the sentence that says what a file is. */
-  whatIsThis: string;
   /** One line about a file, by what decides it; `winner` is the mod's name. */
   line: (verdict: FileVerdict, names: readonly [string, string]) => string;
   /** The short mark in the list of files. */
@@ -43,7 +41,6 @@ const en: TechnicalFilesTexts = {
   group: (count) => `Technical files (${count})`,
   groupHint:
     "Menu texts, settings, scripts and plug-in files: nothing you choose by looking at it.",
-  whatIsThis: "What is this?",
   line: (verdict, names) => {
     switch (verdict.kind) {
       case "identical":
@@ -79,7 +76,6 @@ const de: TechnicalFilesTexts = {
   group: (count) => `Technische Dateien (${count})`,
   groupHint:
     "Menütexte, Einstellungen, Skripte und Plugin-Dateien: nichts, was man nach dem Aussehen wählt.",
-  whatIsThis: "Was ist das?",
   line: (verdict, names) => {
     switch (verdict.kind) {
       case "identical":

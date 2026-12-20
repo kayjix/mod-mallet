@@ -289,7 +289,7 @@ export function tracePlace(
 /** What kind a collision is (ADR 0039). */
 export type SpotKind = NonNullable<MapSpot["kind"]>;
 
-/** The kinds of collisions, the worst first. */
+/** The kinds of collisions, the worst first, without the worklist's "deep". */
 export const SPOT_KINDS: SpotKind[] = ["duplicate", "door", "overlap", "touch"];
 
 /** A spot's kind; spots of older scans overlap. */
@@ -301,13 +301,15 @@ export const kindOf = (spot: MapSpot): SpotKind => spot.kind ?? "overlap";
  */
 export type WorkKind = SpotKind | "deep";
 
+/** The kinds of the worklist, the worst first: the one order every list of kinds follows. */
+export const KINDS_WORST_FIRST: WorkKind[] = ["duplicate", "door", "overlap", "deep", "touch"];
+
 /** The colour of a kind of collision, as a CSS variable. */
 export const kindVariable = (kind: WorkKind) => `--spot-${kind}`;
 
-/** The worst kind among `spots`. */
-export function worstKind(spots: MapSpot[]): SpotKind {
-  return SPOT_KINDS.find((kind) => spots.some((spot) => kindOf(spot) === kind)) ?? "overlap";
-}
+/** The name a place goes by in the report: the world outside, the cell inside. */
+export const worldOrCell = (location: MapSpot["location"]): string =>
+  location.type === "interior" ? location.cell : location.world;
 
 /** A rectangle of cells, edges included. */
 export interface CellBounds {

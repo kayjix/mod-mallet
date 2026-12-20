@@ -64,8 +64,6 @@ export interface CompareFilesTexts {
   sameLines: (count: number) => string;
   textCut: string;
   noTextDifference: string;
-  /** A compiled script's functions. */
-  scriptName: (name: string) => string;
   functionsDiffer: string;
   functionsOnlyIn: (name: string) => string;
   functionsSame: (count: number) => string;
@@ -223,7 +221,6 @@ const en: CompareFilesTexts = {
   sameLines: (count) => (count === 1 ? "1 line the same" : `${count} lines the same`),
   textCut: "The text is long; only its beginning is compared.",
   noTextDifference: "The text is the same; only invisible characters such as line ends differ.",
-  scriptName: (name) => `Script ${name}`,
   functionsDiffer: "Functions that work differently",
   functionsOnlyIn: (name) => `Only in ${name}`,
   functionsSame: (count) =>
@@ -397,7 +394,6 @@ const de: CompareFilesTexts = {
   textCut: "Der Text ist lang; nur sein Anfang wird verglichen.",
   noTextDifference:
     "Der Text ist gleich; nur unsichtbare Zeichen wie Zeilenenden unterscheiden sich.",
-  scriptName: (name) => `Skript ${name}`,
   functionsDiffer: "Funktionen, die anders arbeiten",
   functionsOnlyIn: (name) => `Nur in ${name}`,
   functionsSame: (count) =>

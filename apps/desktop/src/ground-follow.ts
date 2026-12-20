@@ -8,6 +8,7 @@
 
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectRef } from "./generated/rendered-report";
+import { CELL } from "./map-places.ts";
 import type { Move } from "./moves.ts";
 import { matchKey } from "./patch.ts";
 import { SharedValue } from "./shared-value.ts";
@@ -15,7 +16,7 @@ import { SharedValue } from "./shared-value.ts";
 /** Points per side of a cell's land. */
 const GRID = 33;
 /** Game units between two points of the land. */
-const STEP = 4096 / (GRID - 1);
+const STEP = CELL / (GRID - 1);
 /** An object whose lowest point is this close above the land stands on it, in game units. */
 export const ON_GROUND = 96;
 /** Land this far below the water's surface is under water, in game units (as the engine's `DRAFT`). */
@@ -35,14 +36,14 @@ export type LandHeights = ReadonlyMap<string, Float32Array>;
 
 /** The height of the land at a point, between the four points around it; null where it is not known. */
 export function landHeightAt(cells: LandHeights, x: number, y: number): number | null {
-  const column = Math.floor(x / 4096);
-  const row = Math.floor(y / 4096);
+  const column = Math.floor(x / CELL);
+  const row = Math.floor(y / CELL);
   const values = cells.get(`${column}.${row}`);
   if (values === undefined || values.length < GRID * GRID) {
     return null;
   }
-  const atX = Math.min(GRID - 1, Math.max(0, (x - column * 4096) / STEP));
-  const atY = Math.min(GRID - 1, Math.max(0, (y - row * 4096) / STEP));
+  const atX = Math.min(GRID - 1, Math.max(0, (x - column * CELL) / STEP));
+  const atY = Math.min(GRID - 1, Math.max(0, (y - row * CELL) / STEP));
   const left = Math.min(GRID - 2, Math.floor(atX));
   const bottom = Math.min(GRID - 2, Math.floor(atY));
   const along = atX - left;

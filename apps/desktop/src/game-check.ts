@@ -11,6 +11,7 @@
 
 import type { BookPatch, PlaceCheck } from "./generated/patch-book";
 import type { MapSpot, ObjectRef, Patch, RenderedReport } from "./generated/rendered-report";
+import { CELL } from "./map-places.ts";
 import { movesOf } from "./moves.ts";
 import { matchKey, type PatchChoices, spotKey } from "./patch.ts";
 import { stateOf } from "./patch-names.ts";
@@ -71,9 +72,6 @@ export interface CheckRow {
   /** The changes as a short text that is the same for the same changes. */
   signature: string;
 }
-
-/** Game units per side of an outside cell. */
-const CELL = 4096;
 
 /** The key of a place. */
 export function placeKey(place: CheckPlace): string {

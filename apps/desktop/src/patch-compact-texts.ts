@@ -29,8 +29,6 @@ export interface PatchCompactTexts {
   modsProblems: (count: number) => string;
   /** A count of the patches that disagree. */
   disagreeing: (count: number) => string;
-  /** The read-back after writing. */
-  proofsTitle: string;
   proofsNote: string;
   proofsAll: (total: number) => string;
   proofsSome: (proven: number, total: number) => string;
@@ -65,7 +63,6 @@ const en: PatchCompactTexts = {
   includeOne: "Put this decision back into the patch",
   modsProblems: (count) => `${count} not in the game`,
   disagreeing: (count) => `${count} disagree`,
-  proofsTitle: "Read back after writing",
   proofsNote:
     "After the patch was written, its plugin of paths was read back as the game will read it: every mesh is there as planned, and the places characters reached before are still reached.",
   proofsAll: (total) =>
@@ -123,7 +120,6 @@ const de: PatchCompactTexts = {
   includeOne: "Diese Entscheidung wieder in den Patch aufnehmen",
   modsProblems: (count) => `${count} nicht im Spiel`,
   disagreeing: (count) => `${count} uneins`,
-  proofsTitle: "Nach dem Schreiben zurückgelesen",
   proofsNote:
     "Nach dem Schreiben wurde das Plugin der Wege so zurückgelesen, wie das Spiel es liest: Jedes Netz ist wie geplant da, und die Orte, die Figuren vorher erreichten, werden weiter erreicht.",
   proofsAll: (total) =>
