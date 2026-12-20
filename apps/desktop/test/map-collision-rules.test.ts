@@ -6,7 +6,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { decidedOf } from "../src/decisions.ts";
+import { decidedOf, decisionsOf } from "../src/decisions.ts";
+import type { MapSpot, RenderedFinding } from "../src/generated/rendered-report";
+import { collisionSpots } from "../src/health.ts";
 import { keptVersion, passageFacts } from "../src/passage-choices.ts";
 import {
   chooseObject,
@@ -15,8 +17,8 @@ import {
   hiddenKeysOf,
   matchKey,
   type PatchChoices,
-  resolvedAt,
   spotKey,
+  standingKeysOf,
 } from "../src/patch.ts";
 
 const HOUSE = "House Mod.esp";
@@ -94,7 +96,7 @@ const keepHouse = (choices: PatchChoices = {}) =>
 
 const hidden = (choices: PatchChoices) => hiddenKeysOf(spots, choices);
 const readAt = (choices: PatchChoices, spot: (typeof all)[number]) =>
-  resolvedAt(choices, spot.finding, keyOf(spot), spot.parts as never);
+  decisionAt(choices, spot.finding, keyOf(spot), spot.parts as never);
 const decidedAll = (choices: PatchChoices) =>
   decidedOf(
     all.map((spot) => ({ spot: spot as never, finding: spot.finding })),
@@ -116,7 +118,7 @@ test("R1 keeping a side of a passage decides every spot of it, also those holdin
   assert.deepEqual(decidedAll(kept.choices), { type: "hidden", plugin: TOWN });
 });
 
-test("R1 the preview of a keep and the keep hide the same parts", () => {
+test("R5 the preview of a keep and the keep hide the same parts", () => {
   const kept = keepHouse();
   assert.deepEqual([...kept.hidden].sort(), [...hidden(kept.choices)].sort());
   for (const gone of [townWall, cart]) {
@@ -127,23 +129,68 @@ test("R1 the preview of a keep and the keep hide the same parts", () => {
 test("R2 an object hidden by any means counts for its spots at once", () => {
   // By hand, with the wand, with Hide anyway: all one object choice.
   const byHand = chooseObject({}, cart.object, true);
-  assert.equal(
-    decisionAt(byHand, "collision-tower", keyOf(cartSpot), cartSpot.parts as never),
-    TOWN,
-  );
   assert.equal(readAt(byHand, cartSpot), TOWN);
-  // A plugin spelt in another case is the same plugin.
-  const spelt = { ...wallSpot, parts: [wall, { ...townWall, plugin: "town mod.esp" }] };
-  assert.equal(
-    resolvedAt(chooseObject({}, townWall.object, true), spelt.finding, null, spelt.parts as never),
-    "town mod.esp",
+  // A plugin spelt in another case is the same plugin (this read open before).
+  const spelt = {
+    ...wallSpot,
+    parts: [
+      wall,
+      townWall,
+      { ...townWall, plugin: "town mod.esp", object: { plugin: "town mod.esp", localId: 21 } },
+    ],
+  };
+  const both = chooseObject(
+    chooseObject({}, townWall.object, true),
+    { plugin: "town mod.esp", localId: 21 },
+    true,
   );
+  assert.equal(decisionAt(both, spelt.finding, null, spelt.parts as never), TOWN);
   // Hiding one of two parts of a mod leaves the spot open.
   const two = { ...wallSpot, parts: [wall, townWall, part(TOWN, 15, "Extra")] };
   assert.equal(
-    resolvedAt(chooseObject({}, townWall.object, true), two.finding, null, two.parts as never),
+    decisionAt(chooseObject({}, townWall.object, true), two.finding, null, two.parts as never),
     undefined,
   );
+});
+
+// The cart of a stable, shaped like the one reported: one mod's cart parts sit
+// in several spots, each paired with another mod's object.
+const CARTMOD = "Cart Mod.esp";
+const stable = {
+  first: spotAt([part(CARTMOD, 31, "CartPassengerSTATIC"), part(HOUSE, 41, "Rail")]),
+  second: spotAt([part(CARTMOD, 32, "CartFurniturePassenger"), part(HOUSE, 42, "Seat")]),
+};
+const cartObjects = (choices: PatchChoices) =>
+  [stable.first, stable.second].map((spot) =>
+    decisionAt(choices, spot.finding, spotKey(spot as never), spot.parts as never),
+  );
+
+test("R2 a cart hidden by hand reads decided in each spot whose cart parts are hidden", () => {
+  const none = cartObjects({});
+  assert.deepEqual(none, [undefined, undefined]);
+  const one = chooseObject({}, stable.first.parts[0]?.object as never, true);
+  assert.deepEqual(cartObjects(one), [CARTMOD, undefined], "only the spot of the hidden part");
+  const both = chooseObject(one, stable.second.parts[0]?.object as never, true);
+  assert.deepEqual(cartObjects(both), [CARTMOD, CARTMOD]);
+});
+
+test("R2 list, health and the decisions snapshot read a hand-hidden spot alike", () => {
+  const byHand = chooseObject({}, cart.object, true);
+  const finding = {
+    finding: { id: cartSpot.finding, kind: "objects.overlapping" },
+  } as unknown as RenderedFinding;
+  // biome-ignore lint/suspicious/noExplicitAny: the check reads only what it needs.
+  const mapSpot = { ...cartSpot, console: "coc x", objects: 3 } as any as MapSpot;
+  const [health] = collisionSpots([finding], [mapSpot], new Set(), new Set(), byHand);
+  const list = decisionAt(byHand, cartSpot.finding, keyOf(cartSpot), cartSpot.parts as never);
+  const snapshot = decisionsOf({
+    choices: byHand,
+    spots: new Map([[cartSpot.finding, [mapSpot]]]),
+  });
+  assert.equal(list, TOWN);
+  assert.equal(snapshot.decisionOf(mapSpot), list);
+  assert.notEqual(health?.state, "open");
+  assert.ok(snapshot.isHidden(cart.object));
 });
 
 test("R2 a spot where every part of one mod is hidden by a passage reads the same as one hidden by hand", () => {
@@ -171,8 +218,10 @@ test("R3 hiding it anyway, or hiding here, takes the part that stands in", () =>
   const kept = keepHouse();
   const anyway = chooseObject(kept.choices, rib.object, true);
   assert.ok(hidden(anyway).has(matchKey(rib.object)));
+  assert.ok(!standingKeysOf(anyway).has(matchKey(rib.object)), "the mark of standing is gone");
   const here = chooseSpotHiding(kept.choices, keyOf(ribSpot), ribSpot.parts as never, TOWN);
   assert.ok(hidden(here).has(matchKey(rib.object)));
+  assert.ok(!standingKeysOf(here).has(matchKey(rib.object)));
 });
 
 test("R3 keeping the other side next lets go of what stood for the first", () => {
@@ -187,10 +236,24 @@ test("R3 keeping the other side next lets go of what stood for the first", () =>
     facts,
   });
   assert.equal(hidden(both.choices).size, 0);
+  const other = keptVersion({
+    choices: kept.choices,
+    spots,
+    cluster,
+    segments: null,
+    area: null,
+    side: 1,
+    facts,
+  });
+  assert.ok(other.hidden.has(matchKey(beam.object)), "the house mod's beam goes now");
+  assert.ok(!other.hidden.has(matchKey(rib.object)), "the rib is the kept side's part now");
+  assert.ok(other.hidden.has(matchKey(wall.object)), "the other side is kept now");
+  assert.ok(!other.hidden.has(matchKey(townWall.object)));
 });
 
 test("R4 hovering a choice changes no layout: the preview notes are an overlay, never in the flow", () => {
   const css = readFileSync(new URL("../src/collisions.css", import.meta.url), "utf8");
+  // Layout is checked by source here; measuring the bar in the browser preview is a manual check (book).
   const rule = /\.passage-preview\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
   assert.match(rule, /position:\s*absolute/);
   assert.match(rule, /pointer-events:\s*none/);
@@ -201,4 +264,53 @@ test("R4 hovering a choice changes no layout: the preview notes are an overlay, 
     view,
     /previewed !== null && previewed\.restored\.length > 0 && \(\s*<Notice/,
   );
+});
+
+test("R1 a bridge whose every part of the side given up stands is decided and listed, not left open", () => {
+  // Shaped like the reported bridge: parts the game draws from afar, a roof and a cap.
+  const span = part(TOWN, 51, "Span");
+  const cap = part(TOWN, 52, "WallCap");
+  const roof = part(TOWN, 53, "PorchRoof");
+  const bridgeSpot = spotAt([part(HOUSE, 61, "Arch"), span, cap]);
+  const roofSpot = spotAt([part(HOUSE, 62, "Porch"), roof]);
+  const list = [bridgeSpot, roofSpot];
+  const map = new Map<string, any[]>([["collision-tower", list]]);
+  const bridge = {
+    plugins: passage.plugins,
+    parts: [list.flatMap((one) => one.parts.filter((x) => x.plugin === HOUSE)), [span, cap, roof]],
+    min: [-100, -100, 0],
+    max: [100, 100, 300],
+  };
+  const far = (object: { plugin: string; localId: number }) =>
+    [
+      matchKey(object),
+      {
+        object,
+        verdict: "careful" as const,
+        reasons: [{ kind: "visible-when-distant" as const }],
+      },
+    ] as const;
+  const result = keptVersion({
+    choices: {},
+    spots: map,
+    cluster: {
+      plugins: bridge.plugins,
+      spots: list.map((one) => ({ key: spotKey(one as never) as string })),
+      passage: { passage: bridge as never },
+    } as never,
+    segments: null,
+    area: null,
+    side: 0,
+    facts: passageFacts(
+      bridge as never,
+      new Map([far(span.object), far(cap.object), far(roof.object)]),
+    ),
+  });
+  for (const one of list) {
+    assert.equal(
+      decisionAt(result.choices, one.finding, spotKey(one as never), one.parts as never),
+      TOWN,
+    );
+  }
+  assert.equal(result.stays.length, 3, "all three parts are listed as standing");
 });

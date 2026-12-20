@@ -69,6 +69,8 @@ export interface PassageTexts {
   stays: (count: number, name: string) => string;
   /** While one version is previewed: what keeping it would leave of the other. */
   wouldStay: (count: number, name: string) => string;
+  /** The line closing a cut-off list: how many entries are not shown. */
+  moreStays: (count: number) => string;
   /** Why such a part stays, in a few words. */
   stayWhy: Record<StayWhy, string>;
   /** Hides the parts that stayed although the game ties them in. */
@@ -155,6 +157,7 @@ const en: PassageTexts = {
     count === 1
       ? `Keeping this version leaves 1 part of ${name} standing, as the game relies on it:`
       : `Keeping this version leaves ${count} parts of ${name} standing, as the game relies on them:`,
+  moreStays: (count) => `+ ${count} more`,
   stayWhy: {
     afar: "drawn from afar",
     door: "a door that leads somewhere",
@@ -251,6 +254,7 @@ const de: PassageTexts = {
     count === 1
       ? `Diese Fassung zu behalten lässt 1 Teil von ${name} stehen, weil sich das Spiel darauf stützt:`
       : `Diese Fassung zu behalten lässt ${count} Teile von ${name} stehen, weil sich das Spiel darauf stützt:`,
+  moreStays: (count) => `+ ${count} weitere`,
   stayWhy: {
     afar: "von Weitem zu sehen",
     door: "eine Tür, die woandershin führt",

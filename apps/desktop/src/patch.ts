@@ -298,16 +298,26 @@ export function decisionAt(
   }
   if (parts.length > 0) {
     const free = freeKeysOf(choices);
+    const standing = standingKeysOf(choices);
     const hidden = parts.filter((part) => free.has(matchKey(part.object)));
     const shown = parts.filter((part) => !free.has(matchKey(part.object)));
     const [first] = hidden;
-    // All parts of one plugin hidden: that plugin goes here.
-    if (
-      first !== undefined &&
-      hidden.every((part) => part.plugin === first.plugin) &&
-      shown.every((part) => part.plugin !== first.plugin || !goesWithSide(part))
-    ) {
-      return first.plugin;
+    // All parts of one plugin (names compared without regard to case) that
+    // the patch may hide are hidden or stand on purpose: that plugin goes
+    // here (rule R2 of the map collisions book).
+    if (first !== undefined) {
+      const plugin = first.plugin.toLowerCase();
+      if (
+        hidden.every((part) => part.plugin.toLowerCase() === plugin) &&
+        shown.every(
+          (part) =>
+            part.plugin.toLowerCase() !== plugin ||
+            !goesWithSide(part) ||
+            standing.has(matchKey(part.object)),
+        )
+      ) {
+        return first.plugin;
+      }
     }
     // All parts but one hidden, of whichever plugins: that one is kept.
     const [kept] = shown;
@@ -318,13 +328,20 @@ export function decisionAt(
   return undefined;
 }
 
+const standingKeys = new WeakMap<PatchChoices, Set<string>>();
+
 /**
  * The objects shown again on purpose (their own choice is null), by
  * {@link matchKey}. A passage's decision marks this way the parts of the
  * side given up that the game relies on and that therefore stay.
  */
 export function standingKeysOf(choices: PatchChoices): Set<string> {
+  const cached = standingKeys.get(choices);
+  if (cached !== undefined) {
+    return cached;
+  }
   const found = new Set<string>();
+  standingKeys.set(choices, found);
   for (const [key, value] of Object.entries(choices)) {
     const object = value === null ? objectOfKey(key) : undefined;
     if (object !== undefined) {
@@ -332,46 +349,6 @@ export function standingKeysOf(choices: PatchChoices): Set<string> {
     }
   }
   return found;
-}
-
-/**
- * How a spot reads in the worklist (rule R2 of the map collisions book):
- * what {@link decisionAt} says, and otherwise the plugin whose parts here
- * are all gone, however they went (a keep, the wand, hiding anyway, a
- * passage), parts left standing on purpose (shown again, as a passage
- * leaves what the game relies on) not counting against it. Only the
- * reading goes by this: what a spot hides is {@link decisionAt}'s.
- */
-export function resolvedAt(
-  choices: PatchChoices,
-  finding: string,
-  key: string | null,
-  parts: SpotPart[] = [],
-): string | null | undefined {
-  const decided = decisionAt(choices, finding, key, parts);
-  if (decided !== undefined || parts.length === 0) {
-    return decided;
-  }
-  const free = freeKeysOf(choices);
-  const standing = standingKeysOf(choices);
-  const gone = parts.filter((part) => free.has(matchKey(part.object)));
-  const [first] = gone;
-  if (first === undefined) {
-    return undefined;
-  }
-  const plugin = first.plugin.toLowerCase();
-  if (gone.some((part) => part.plugin.toLowerCase() !== plugin)) {
-    return undefined;
-  }
-  // Every part of that plugin that the patch may hide is hidden or stands on purpose.
-  const left = parts.filter(
-    (part) =>
-      part.plugin.toLowerCase() === plugin &&
-      goesWithSide(part) &&
-      !free.has(matchKey(part.object)) &&
-      !standing.has(matchKey(part.object)),
-  );
-  return left.length === 0 ? first.plugin : undefined;
 }
 
 /** The choices with `plugin` chosen for a whole finding, its spots' own choices dropped. */

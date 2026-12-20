@@ -549,7 +549,12 @@ export function PassageHead({
             {previewed.stays.length > 0 && (
               <>
                 <p>{p.wouldStay(previewed.stays.length, other(previewed.side))}</p>
-                <StayList stays={previewed.stays} passage={passage} segments={segments} />
+                <StayList
+                  stays={previewed.stays}
+                  passage={passage}
+                  segments={segments}
+                  limit={PREVIEW_ENTRIES}
+                />
               </>
             )}
           </div>
@@ -639,6 +644,9 @@ export function stayWhyOf(part: StayingPart): StayWhy {
   }
 }
 
+/** How many entries of the stays the pointed-at preview lists before it counts the rest. */
+const PREVIEW_ENTRIES = 6;
+
 /**
  * The parts of a passage that stay although their side was given up,
  * grouped by name and reason, each group with a locate mark: pick one in
@@ -648,10 +656,13 @@ function StayList({
   stays,
   passage,
   segments,
+  limit = Number.POSITIVE_INFINITY,
 }: {
   stays: StayingPart[];
   passage: MapPassage;
   segments: StageSegment[] | null;
+  /** Entries shown; the rest is counted in a closing line, never dropped unseen. */
+  limit?: number;
 }) {
   const p = usePassageTexts();
   const names = new Map<string, string>();
@@ -675,7 +686,7 @@ function StayList({
   }
   return (
     <ul className="passage-stays">
-      {[...groups.entries()].map(([key, group]) => (
+      {[...groups.entries()].slice(0, limit).map(([key, group]) => (
         <li key={key}>
           <span>
             {group.name}
@@ -685,6 +696,11 @@ function StayList({
           <LocateButton objects={group.objects} />
         </li>
       ))}
+      {groups.size > limit && (
+        <li>
+          <span className="aside">{p.moreStays(groups.size - limit)}</span>
+        </li>
+      )}
     </ul>
   );
 }

@@ -55,7 +55,6 @@ import {
   mergeChoices,
   type PatchChoices,
   pairsOf,
-  resolvedAt,
   revealObjects,
   spotKey,
   spotsHiding,
@@ -254,7 +253,7 @@ export function decidedOf(
 ): Decided {
   const values = spots.map(({ spot, finding }) => {
     const parts = spot.parts ?? [];
-    const value = resolvedAt(choices, finding, spotKey(spot), parts);
+    const value = decisionAt(choices, finding, spotKey(spot), parts);
     // A spot that keeps one door counts by the plugin of the doors it hides.
     return keptBy(value) === null ? value : (hiddenAt(parts, value ?? null)[0]?.plugin ?? null);
   });
@@ -606,7 +605,7 @@ export function decisionsOf(input: DecisionInput): Decisions {
     },
     waits: (object) => !hiddenKeys.has(matchKey(object)) && waitingHidden().has(matchKey(object)),
     shownAgain: (object) => again.has(matchKey(object)),
-    decisionOf: (spot) => resolvedAt(choices, spot.finding, spotKey(spot), spot.parts ?? []),
+    decisionOf: (spot) => decisionAt(choices, spot.finding, spotKey(spot), spot.parts ?? []),
     decisionOfPassage,
     show: (objects) => revealObjects(choices, spots, objects),
     showOnly: (objects) => {

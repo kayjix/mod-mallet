@@ -76,13 +76,13 @@ import {
   chooseObject,
   chooseSpot,
   chooseSpotHiding,
+  decisionAt,
   forgetObjects,
   goesWithSide,
   matchKey,
   type Pair,
   type PatchChoices,
   pinsOf,
-  resolvedAt,
   spotKey,
   undecideSpot,
 } from "./patch";
@@ -247,7 +247,7 @@ export function Collisions({
 
   const decision = useCallback(
     (item: Item, from: PatchChoices = choices) =>
-      resolvedAt(from, item.spot.finding, item.key, item.spot.parts ?? []),
+      decisionAt(from, item.spot.finding, item.key, item.spot.parts ?? []),
     [choices],
   );
   const counts = useMemo(() => {
