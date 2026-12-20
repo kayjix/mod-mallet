@@ -24,7 +24,7 @@ export interface Rung {
   elsewhere?: boolean;
 }
 
-// In the thorough style the paths laid anew come first (it is what was asked for); "another way" goes back to the cut alone.
+// The order of the rungs: paths laid anew (relay) first, as that is what the thorough style asks for, then buried, slits and grafts (displaced).
 const ORDER: Record<Rung["finding"], number> = { relay: -1, buried: 0, slits: 1, displaced: 2 };
 
 function findingOf(step: WorldChoice["steps"][number]): Rung["finding"] {

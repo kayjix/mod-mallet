@@ -25,7 +25,7 @@ export interface CollisionsTexts {
   passageHide: (spots: number) => string;
   /**
    * Hiding one mod's objects here with what the magic wand takes from its
-   * part at its level (ADR 0103): how many, and the level, 1 to 6.
+   * part at its level (ADR 0103): how many, and the level, 0 (the object alone) to 6.
    */
   aroundHideHere: (count: number, level: number) => string;
   aroundHideHint: string;

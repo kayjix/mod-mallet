@@ -1034,7 +1034,6 @@ export function chooseDuel(choices: PatchChoices, id: string, side: number | nul
 /**
  * The book with `keys` added to the parts left on purpose where they still
  * collide (ADR 0080); the same book if all of them were there already.
- * The review's old storage in the window moves in with it once.
  */
 export function withLeftOnPurpose(book: PatchBook, keys: Iterable<string>): PatchBook {
   const before = book.leftOnPurpose ?? [];

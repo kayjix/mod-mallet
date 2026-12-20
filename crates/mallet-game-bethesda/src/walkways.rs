@@ -52,7 +52,6 @@ pub struct Around {
     pub interiors: BTreeSet<RecordId>,
 }
 
-/// Reads the chosen interior
 impl Around {
     /// Whether no cell is chosen.
     pub fn is_empty(&self) -> bool {

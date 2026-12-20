@@ -80,7 +80,8 @@ pub struct Origin {
     /// The mod whose installer put it in.
     pub mod_ref: ModRef,
     /// The chosen options that install it, as `step › group › option`.
-    /// Empty if the installer put it in by itself, under a condition.
+    /// Only chosen options are recorded: a plugin the installer put in by
+    /// itself, under a condition, has no origin at all.
     pub options: Vec<String>,
 }
 

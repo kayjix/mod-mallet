@@ -1,4 +1,4 @@
-//! The paths of a conflict region laid anew (package 2C, ADR 0119): the world
+//! The paths of a conflict region laid anew (ADR 0119): the world
 //! as it looks after the patch (the winners, hidden objects gone, moved ones
 //! at their new place), and the generator's paths over a region of it, cut
 //! cleanly into the paths around. Only reads; the plugin is written into the

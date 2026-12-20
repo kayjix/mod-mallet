@@ -4,7 +4,7 @@
 // collision, and take back its changes to paths there) or let it win (hide
 // the other side at all the places they share). Trimming and letting win
 // are decisions in the patch, made by the same careful function as *Take
-// suggestions* (`take-suggestions.ts`), with the side to keep given
+// suggestions* (`take-suggestions-run.tsx`), with the side to keep given
 // instead of suggested. Pure, so that a script can test it.
 
 import { isTheGamesOwn } from "./game-plugins.ts";

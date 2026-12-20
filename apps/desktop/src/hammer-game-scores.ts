@@ -14,7 +14,7 @@ export const TOP = 5;
 
 const KEY = "mod-mallet.hammer-game";
 
-/** Reads a stored list; anything unknown is an empty list, never an error. */
+/** Reads a stored list; anything that is not a list is an empty list, and entries that are not valid scores are left out singly, never an error. */
 export function parseScores(raw: string | null): Score[] {
   if (raw === null) {
     return [];

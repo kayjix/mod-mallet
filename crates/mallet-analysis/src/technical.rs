@@ -1,6 +1,7 @@
 //! Technical files of a duel that a clear rule decides: English menu texts and
 //! settings of the MCM Helper go to the mod that brings the plugin they
-//! belong to, scripts follow the load order.
+//! belong to, scripts go with the plugin that attaches them (and follow the
+//! load order only where no plugin does).
 //!
 //! The rules read names only. What needs the files' bytes (identical
 //! copies, the DLL that fits the game) is worked out where the files are
@@ -89,7 +90,7 @@ pub(crate) fn annotate(
 }
 
 /// The side every file of the duel agrees on, if every file is a technical
-/// one with a clear side and `listed` is all that the duel is about.
+/// one with a clear side and `counted` is all that the duel is about.
 pub(crate) fn agreed_side(files: &[DuelFile], only_files: bool, counted: u32) -> Option<u8> {
     if !only_files {
         return None;

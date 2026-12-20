@@ -1,4 +1,4 @@
-//! Where objects stand, found without opening a place first (package 6):
+//! Where objects stand, found without opening a place first:
 //! what the search over objects and the "where is this used" lists of an
 //! asset are made of. Everything here is read from the plugins and only
 //! counted; nothing is written.

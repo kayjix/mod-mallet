@@ -257,7 +257,7 @@ fn cut_also(made: &mut Made, cuts: &BTreeMap<String, BTreeSet<u32>>) {
     }
 }
 
-/// The made paths of `build`: for a region laid anew (package 2C), in the world
+/// The made paths of `build`: for a region laid anew, in the world
 /// as the patch leaves it, `patch` being what it hides and moves (the check
 /// before the patch is written takes what the choice kept).
 fn made_for(

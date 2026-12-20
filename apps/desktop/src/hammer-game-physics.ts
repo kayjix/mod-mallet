@@ -168,7 +168,7 @@ export function startCreature(): Creature {
   };
 }
 
-/** The distance in metres, one decimal; nothing before the cliff counts. */
+/** The distance in metres, one decimal; nothing before the throw's starting point counts. */
 export function metresOf(x: number): number {
   return Math.max(0, Math.round(((x - START_X) / PX_PER_M) * 10) / 10);
 }

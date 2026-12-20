@@ -347,7 +347,7 @@ function HammerGame({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  // Esc closes; the two clicks may be Space or Enter; nothing else reaches the page below.
+  // Esc closes; the two clicks may be Space or Enter; Tab and the F keys go on to the browser, and any other key stops here instead of reaching the page below.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {

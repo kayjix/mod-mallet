@@ -1,4 +1,4 @@
-//! The ways through a region laid anew (package 17).
+//! The ways through a region laid anew.
 //!
 //! A region of paths laid anew has to carry characters where the old paths
 //! carried them. Where a door or a map marker stands near, `rate` proves

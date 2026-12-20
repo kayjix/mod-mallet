@@ -1,6 +1,6 @@
 // The fixed test places of the check list for the game (package 23 of the
-// plan): places worth a look in the game whatever a patch wrote, one list per
-// phase of the plan. Each has a console command and a thing to watch for; the
+// plan): places worth a look in the game whatever a patch wrote, in two groups (the
+// harbour places and others worth a look). Each has a console command and a thing to watch for; the
 // user's result is kept in the patch book like any other place's, under the
 // key `test:<id>`. The same list is written out in
 // `docs/src/contributing/in-game-tests.md`. This module only works out rows

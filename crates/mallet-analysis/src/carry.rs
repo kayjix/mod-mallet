@@ -1,5 +1,5 @@
 //! What a moved group takes along because it stands on it (the harbour
-//! rule, package 16).
+//! rule).
 //!
 //! A furniture, an idle marker, a spawn marker or a placed character comes
 //! with a group of objects that is moved when its foot point lies within

@@ -1,4 +1,4 @@
-//! The proposal for a place with no safe repair (package 17): the paths of
+//! The proposal for a place with no safe repair: the paths of
 //! the region laid anew, checked, with the generator's tier, so that the
 //! window can offer it before the path tools. Only reads.
 

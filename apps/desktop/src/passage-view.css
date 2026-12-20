@@ -39,8 +39,6 @@
   box-shadow: inset 3px 0 0 var(--spot-focus);
 }
 
-/* What the last decision of the whole passage did, with its undo. */
-
 /* What of the side given up stays, as the game relies on it: named. */
 .passage-stays {
   display: flex;

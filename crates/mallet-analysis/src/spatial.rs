@@ -2,8 +2,9 @@
 //! that a question about one triangle or point looks at the few things near
 //! it and not at all of them.
 //!
-//! Used by the tests that ask "is this path inside a solid object": their
-//! cost no longer grows with the number of objects of a tile.
+//! Used by the navmesh audit's index and by the tests that ask "is this path
+//! inside a solid object": their cost no longer grows with the number of
+//! objects of a tile.
 
 use std::collections::HashMap;
 

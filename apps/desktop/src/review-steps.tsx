@@ -349,7 +349,6 @@ const INSIDE_ROWS = 6;
 /** The room the map leaves around the land, in pixels. */
 const MAP_PADDING = 24;
 
-/** How high the map may be, in pixels. */
 /**
  * The world map (ADR 0083): the Map page's own map of a world, with a
  * point for each place of the review, coloured by its kind, open ones

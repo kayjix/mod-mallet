@@ -104,7 +104,8 @@ const DOOR_CLEARANCE: f64 = 120.0;
 
 /// What counts as a way: a thin, flat part between these lengths, such as
 /// a pier, a boardwalk or a road. A huge slab is the ground of a place,
-/// not a way across it.
+/// not a way across it. As a way must also be ground (at least 490 wide),
+/// the lower limit never bites on its own.
 const WALK_LEAST: f64 = 200.0;
 const WALK_MOST: f64 = 1500.0;
 const WALK_THIN: f64 = 60.0;

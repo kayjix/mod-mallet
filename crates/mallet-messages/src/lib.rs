@@ -477,8 +477,7 @@ pub struct RenderedReport {
     /// that has each: what removing or switching off a mod left behind.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_masters: Vec<mallet_core::MissingMaster>,
-    /// The trouble each mod makes and the pairs that meet at many places
-    ///.
+    /// The trouble each mod makes and the pairs that meet at many places.
     #[serde(default, skip_serializing_if = "mallet_core::TroubleReport::is_empty")]
     pub trouble: mallet_core::TroubleReport,
     /// The findings with their texts, most severe first.
@@ -1083,7 +1082,6 @@ impl Messages {
     }
 }
 
-/// The Fluent message id of a kind: Fluent ids cannot contain dots.
 /// The trouble report with the names the mod manager shows for the mods:
 /// deployments only know folders (as for duels).
 fn with_proper_names(
@@ -1114,6 +1112,7 @@ fn with_proper_names(
     renamed
 }
 
+/// The Fluent message id of a kind: Fluent ids cannot contain dots.
 fn message_id(kind_id: &str) -> String {
     kind_id.replace('.', "-")
 }

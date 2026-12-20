@@ -34,10 +34,10 @@ export interface ActiveChecks {
 }
 
 /**
- * The check list of the patch being edited. With `onlyChecked` it is worked
- * out only where the patch has a result at all, as the list of every place is
- * not cheap to make; with `onlyInstalled` only once the patch is in the game,
- * as nothing can be looked at before. Otherwise null.
+ * The check list of the patch being edited. With `only` set to "checked" it is
+ * worked out only where the patch has a result at all, as the list of every
+ * place is not cheap to make; with "installed" only once the patch is in the
+ * game, as nothing can be looked at before. Otherwise null.
  */
 export function useActiveChecks(
   report: RenderedReport | null,

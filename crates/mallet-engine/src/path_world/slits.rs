@@ -177,7 +177,7 @@ pub(super) fn settle(
 /// A coordinate in whole game units.
 #[allow(clippy::cast_possible_truncation)]
 fn whole(value: f64) -> i32 {
-    // Coordinates of a mesh came from whole numbers; the clamp keeps it exact.
+    // Coordinates of a mesh came from whole numbers; the clamp only keeps a damaged value from overflowing.
     value.round().clamp(-2.0e9, 2.0e9) as i32
 }
 

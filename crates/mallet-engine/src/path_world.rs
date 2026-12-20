@@ -1323,7 +1323,8 @@ pub(crate) fn relay_builds(
 }
 
 /// Adds a record unless the choice writes that mesh already: a mesh is
-/// written once.
+/// written once, and a second record for it is refused with
+/// [`PathFixRefusal::NeighbourTaken`], which refuses the choice.
 fn add_record(
     records: &mut Vec<WorldRecord>,
     record: NavmeshRecord,

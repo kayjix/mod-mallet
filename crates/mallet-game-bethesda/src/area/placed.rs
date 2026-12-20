@@ -1,5 +1,4 @@
-//! Where every object of the setup stands, counted by base object and cell
-//! (package 6), so that an object can be found by its editor ID and an
+//! Where every object of the setup stands, counted by base object and cell, so that an object can be found by its editor ID and an
 //! asset can say where it is used without the places being opened first.
 //!
 //! Every plugin is read once, streamed: the base objects with a model, then

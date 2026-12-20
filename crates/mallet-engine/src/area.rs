@@ -218,7 +218,7 @@ fn unreadable_of(options: &ScanOptions, reader: &AreaReader) -> Vec<String> {
 }
 
 /// The editor IDs of the interior cells of the setup, sorted, for finding a
-/// place by name (package 6). `None` if the setup cannot be read.
+/// place by name. `None` if the setup cannot be read.
 pub fn interior_cells(options: &ScanOptions) -> Option<Vec<String>> {
     let reader = reader(options)?;
     let mut reader = reader.lock().ok()?;

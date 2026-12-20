@@ -10,7 +10,7 @@ fn id(plugin: &str, local_id: u32) -> RecordId {
 
 /// Squares of 100 units, two triangles each, along x from `start` at
 /// height `z`, appended to `shape`; returns the numbers of the first
-/// square's corners. Each square: corners (west south, west north) and
+/// square's corners (nothing is returned). Each square: corners (west south, west north) and
 /// (east south, east north).
 fn add_strip(shape: &mut NavmeshShape, start: i32, count: i32, z: i32) {
     let first = u32::try_from(shape.vertices.len()).unwrap();

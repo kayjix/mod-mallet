@@ -30,7 +30,7 @@ const linesOf = (rendered: RenderedFinding, name: string) => {
   return value === "" ? [] : value.split("\n");
 };
 
-/** The files a finding of either kind names, the plugin first if it is among them. */
+/** The files a finding of either kind names, in the order the finding lists them. */
 export const stillFiles = (rendered: RenderedFinding) => linesOf(rendered, "fileList");
 
 /** The switch-off in Vortex a finding offers, if any. */

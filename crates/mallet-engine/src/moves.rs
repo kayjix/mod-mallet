@@ -11,8 +11,9 @@ use mallet_game_bethesda::lod_library::LodLibrary;
 
 use crate::{EngineError, ScanOptions};
 
-/// The language whose string tables names are taken from first, where a
-/// localized plugin keeps them there; else any the setup has.
+/// The language whose string tables names are taken from, where a
+/// localized plugin keeps them there; a name only another language has is
+/// not found.
 const NAMES_LANGUAGE: &str = "english";
 
 /// Builds the plugin that applies `moves` to the setup `scan` describes,

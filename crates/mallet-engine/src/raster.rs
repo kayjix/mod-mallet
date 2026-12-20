@@ -224,7 +224,7 @@ impl Target {
         }
     }
 
-    /// Fills the pixels whose middle the triangle covers, nearest first.
+    /// Fills the pixels whose middle the triangle covers; the depth buffer decides which surface stays, whatever the order the triangles come in.
     fn triangle(&mut self, corners: &[Corner; 3], surface: &Surface<'_>, light: &[f32; 3]) {
         let [a, b, c] = corners.map(|corner| corner.screen);
         let area = edge(a, b, c);

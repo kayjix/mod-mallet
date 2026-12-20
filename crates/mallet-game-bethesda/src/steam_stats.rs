@@ -130,8 +130,8 @@ impl Reader<'_> {
         Some(i64::from_le_bytes(array))
     }
 
-    /// The nodes of one section, up to its end mark. `None` for the second
-    /// field says the data ended or was not understood before the mark.
+    /// The nodes of one section, up to its end mark. The second
+    /// field is `false` where the data ended or was not understood before the mark.
     fn section(&mut self, depth: usize) -> (Vec<Node>, bool) {
         let mut nodes = Vec::new();
         loop {

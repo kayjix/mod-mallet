@@ -1,5 +1,5 @@
 // One question per pair of mods and area in Step by step's guided mode
-// (ADR 0116, the analysis' §2.3): "Prefer Lux Via here", "Prefer JK's
+// (ADR 0116): "Prefer Lux Via here", "Prefer JK's
 // here", "Decide place by place" or "Keep both", for all the open places
 // of two mods around one city at once. An answer is carried out by the
 // same careful function as *Take suggestions*, with the side the user
