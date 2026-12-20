@@ -6,6 +6,36 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-20
+
+Plan 3, wave 3: the silent caps in the path checks are gone, reach and
+read-back are judged the same way everywhere, and the pages show what the
+engine could not read. Nothing of what Mod Mallet writes has been tried in
+the game yet.
+
+### Changed
+
+- Very large triangles and bodies are no longer left out of the checks for
+  stacked paths, grafts, carried objects and touching groups; things on a
+  very large deck now move along with it.
+- A graft whose surroundings could not be read in full is refused with its
+  own reason instead of being planned on a partial list.
+- A region laid anew asks the objects where they stand after the patch, so
+  objects moved into it count.
+- A spot counts as reached where the main net lies within reach, not only
+  through the single nearest triangle.
+- A written mesh that could not be compared is shown as "not checked"
+  instead of as proven; the finding of objects without paths says how
+  many objects could not be measured.
+- A changed mesh with the same name now makes the world module judge its
+  cells again.
+- Quiet signs show unreadable plugins, objects left out of a build, moves
+  not found and builds that failed where those results are shown.
+- At a spot of Map collisions, hiding waits while the walks or ties are not
+  known.
+- The generator's limits have names and one place, with where each comes
+  from.
+
 ## [0.22.0] - 2026-12-20
 
 Plan 3, wave 2: what Mod Mallet could not find out is now "unknown"
@@ -1187,7 +1217,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/kayjix/mod-mallet/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/kayjix/mod-mallet/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/kayjix/mod-mallet/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/kayjix/mod-mallet/compare/v0.19.0...v0.20.0
