@@ -167,8 +167,10 @@ test("T4 where there are no paths at all, the objects say where the floors are",
   // A few lamps and a chandelier do not make a floor.
   const lamps = [...heights.slice(0, 30), 380, 381, 382, 383];
   assert.equal(floorCount(floorsOfPlace([], samplesOfHeights(lamps))), 0);
-  // Paths on one floor are a fact: objects do not overrule them.
-  assert.equal(floorCount(floorsOfPlace(ground(0), samplesOfHeights(heights))), 0);
+  // Paths on one floor below, objects on two: the floors are still there.
+  assert.equal(floorCount(floorsOfPlace(ground(0), samplesOfHeights(heights))), 2);
+  // Paths on one floor and objects on one: nothing to choose.
+  assert.equal(floorCount(floorsOfPlace(ground(0), samplesOfHeights(heights.slice(0, 30)))), 0);
   assert.equal(floorCount(floorsOfPlace([], samplesOfHeights([Number.NaN]))), 0);
 });
 
@@ -184,6 +186,15 @@ test("a floor where paths were taken out and none laid is said, others are not",
   assert.deepEqual(unlaidFloors(removed, floor(0, 20)), [1]);
   assert.deepEqual(unlaidFloors(removed, [...floor(0, 20), ...floor(400, 20)]), []);
   assert.deepEqual(unlaidFloors(removed, []), [0, 1]);
-  // Old paths on one floor: nothing to say.
-  assert.deepEqual(unlaidFloors(floor(0, 20), []), []);
+  // Old paths on one floor: nothing to say where something was laid, the floor where nothing was.
+  assert.deepEqual(unlaidFloors(floor(0, 20), floor(0, 5)), []);
+  assert.deepEqual(unlaidFloors(floor(0, 20), []), [0]);
+});
+
+test("a small upper net next to a big one is a floor, a stairway is not", () => {
+  // The 30 to 236 split of a mod net over a big lower one.
+  const big = ground(0, 236);
+  const small = ground(400, 30);
+  assert.equal(floorCount(floorsOfPlace([...big, ...small], [])), 2);
+  assert.equal(floorCount(floorsOfPlace([...big, ...stairs(0, 400)], [])), 0);
 });

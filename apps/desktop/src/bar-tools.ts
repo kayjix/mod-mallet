@@ -38,8 +38,6 @@ export interface ReliefBar {
   withObjects: boolean;
   /** How many floors the room has, by its paths and else its objects. */
   floors: number;
-  /** Whether there is anything to cut now. */
-  cutAvailable: boolean;
   /** Whether the page gives tools of its own. */
   pageTools: boolean;
 }
@@ -64,9 +62,8 @@ export function reliefBarTools(state: ReliefBar): BarToolId[] {
   if (state.pageTools) {
     tools.push("page");
   }
-  if (state.cutAvailable) {
-    tools.push("cut");
-  }
+  // Always there; the view disables it, with a tooltip, where there is nothing to cut.
+  tools.push("cut");
   if (state.withObjects) {
     tools.push("trees");
   }

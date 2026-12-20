@@ -19,7 +19,6 @@ const room: ReliefBar = {
   target: "objects",
   withObjects: true,
   floors: 0,
-  cutAvailable: true,
   pageTools: false,
 };
 
@@ -30,19 +29,19 @@ const map: ReliefBar = {
   target: "objects",
   withObjects: true,
   floors: 0,
-  cutAvailable: true,
   pageTools: false,
 };
 
 const unique = (tools: readonly string[]) => new Set(tools).size === tools.length;
 
 test("T1 map 3D relief: its tools, once each, in order", () => {
-  const tools = reliefBarTools({ ...map, cutAvailable: false, pageTools: true });
+  const tools = reliefBarTools({ ...map, pageTools: true });
   assert.deepEqual(tools, [
     "ring",
     "wand",
     "selection",
     "page",
+    "cut",
     "trees",
     "names",
     "actions",
@@ -131,7 +130,9 @@ test("T2 the cut has a button wherever there is something to cut, whatever the p
       assert.ok(!pathsPageTools(true).includes("cut" as never));
     }
   }
-  assert.ok(!reliefBarTools({ ...map, cutAvailable: false }).includes("cut"));
+  // The map keeps the button even where there is nothing to cut (the view disables it).
+  assert.ok(reliefBarTools(map).includes("cut"));
+  // The compare stage has no paths with heights to cut: its bar has no cut, by design.
 });
 
 test("T3 one switch for the places where characters sit, lean, sleep or work, in every bar", () => {

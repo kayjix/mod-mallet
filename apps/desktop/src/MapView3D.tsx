@@ -744,7 +744,6 @@ export function MapView3D({
     target: editing.target,
     withObjects,
     floors: 0,
-    cutAvailable: pathsHeights !== null,
     pageTools: tools !== undefined && tools !== null,
   });
   const bandKey = bandShown === null ? "" : bandShown.join(",");
@@ -2441,7 +2440,15 @@ export function MapView3D({
               case "page":
                 return <Fragment key={id}>{tools}</Fragment>;
               case "cut":
-                return <HeightCutTool key={id} outside on={bandOn} onChange={setBandOn} />;
+                return (
+                  <HeightCutTool
+                    key={id}
+                    outside
+                    on={bandOn}
+                    onChange={setBandOn}
+                    unavailable={pathsHeights === null}
+                  />
+                );
               case "trees":
                 return <TreesTool key={id} />;
               case "names":

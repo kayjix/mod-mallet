@@ -45,11 +45,14 @@ export function HeightCutTool({
   on,
   onChange,
   outside = false,
+  unavailable = false,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
   /** In the open world, where only the paths are cut. */
   outside?: boolean;
+  /** There are no paths with heights to cut: the button stays, switched off. */
+  unavailable?: boolean;
 }) {
   const { lang } = useSession();
   return (
@@ -58,7 +61,14 @@ export function HeightCutTool({
         on={on}
         onChange={onChange}
         icon={<Icon of={ScissorsLineDashed} />}
-        label={outside ? heightCutTexts[lang].toggleOutside : heightCutTexts[lang].toggle}
+        disabled={unavailable}
+        label={
+          unavailable
+            ? heightCutTexts[lang].unavailable
+            : outside
+              ? heightCutTexts[lang].toggleOutside
+              : heightCutTexts[lang].toggle
+        }
       />
     </span>
   );

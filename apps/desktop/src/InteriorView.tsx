@@ -290,7 +290,6 @@ export function InteriorView({
     target: editing.target,
     withObjects: true,
     floors: floorsCount,
-    cutAvailable: true,
     pageTools: tools !== undefined && tools !== null,
   });
   const [floorPick, setFloorPick] = useState<number | "all" | null>(null);

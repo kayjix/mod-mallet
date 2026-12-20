@@ -153,8 +153,8 @@ function isLanding(
 /**
  * The floors of a place from whatever says where its ground is, all nets
  * and marks together, never one net that a display mode leaves: the paths
- * of every plugin and of a repair, and where there are none the heights the
- * objects stand at (a stricter share, for ceilings and chandeliers hang
+ * of every plugin and of a repair, and where they show fewer than two floors the
+ * heights the objects stand at (a stricter share, for ceilings and chandeliers hang
  * among them).
  */
 export function floorsOfPlace(
@@ -162,9 +162,13 @@ export function floorsOfPlace(
   objects: readonly HeightSample[],
 ): FloorLevels {
   const fromPaths = floorLevels(paths);
-  return floorCount(fromPaths) > 0 || paths.length > 0
-    ? fromPaths
-    : floorLevels(objects, OBJECT_SHARE, false);
+  if (floorCount(fromPaths) > 0) {
+    return fromPaths;
+  }
+  // Paths on one floor, or none: a room whose objects stand on several
+  // floors still has them (a repair net below, nothing above).
+  const fromObjects = floorLevels(objects, OBJECT_SHARE, false);
+  return floorCount(fromObjects) > 0 ? fromObjects : fromPaths;
 }
 
 /** The share of objects a height needs to count as a floor, where objects are all there is. */
@@ -184,7 +188,7 @@ export function samplesOfHeights(heights: Iterable<number>): HeightSample[] {
 /**
  * The floors of the old paths of a place that a new net leaves bare, from
  * 0: floors where triangles were taken out and none was laid. Triangles are
- * three corners of three numbers. Empty where the old paths lay on one floor.
+ * three corners of three numbers. Where the old paths lay on one floor: floor 0 if nothing at all was laid, else none.
  */
 export function unlaidFloors(
   removed: readonly (readonly (readonly number[])[])[],
@@ -198,7 +202,8 @@ export function unlaidFloors(
   const levels = floorLevels(old);
   const count = floorCount(levels);
   if (count < 2) {
-    return [];
+    // One floor: bare only where the relay laid nothing at all.
+    return removed.length > 0 && added.length === 0 ? [0] : [];
   }
   const fresh = samplesOfTriangles(flat(added));
   const bare: number[] = [];

@@ -163,7 +163,7 @@ const en: ActionPlaceTexts = {
   toggle: "Places to sit, lean, work",
   toggleShort: "Sit, lean, work",
   toggleHint:
-    "Shows where characters sit, lean, sleep or work, with an icon by what they do there. Many of these spots are invisible in the game. Click one to see who uses it.",
+    "Shows where characters sit, lean, sleep or work, with an icon by what they do there. On the Paths page it also marks them on the paths. Many of these spots are invisible in the game. Click one to see who uses it.",
   followTitle: (count) =>
     count === 1
       ? "1 place where characters do something stands on what would be hidden."
@@ -268,7 +268,7 @@ const de: ActionPlaceTexts = {
   toggle: "Plätze zum Sitzen, Lehnen, Arbeiten",
   toggleShort: "Sitzen, Lehnen, Arbeiten",
   toggleHint:
-    "Zeigt, wo Figuren sitzen, sich anlehnen, schlafen oder arbeiten, mit einem Symbol für das, was sie dort tun. Viele dieser Stellen sind im Spiel unsichtbar. Ein Klick zeigt, wer sie benutzt.",
+    "Zeigt, wo Figuren sitzen, sich anlehnen, schlafen oder arbeiten, mit einem Symbol für das, was sie dort tun. Auf der Seite Wege markiert es sie auch auf den Wegen. Viele dieser Stellen sind im Spiel unsichtbar. Ein Klick zeigt, wer sie benutzt.",
   followTitle: (count) =>
     count === 1
       ? "1 Platz, an dem Figuren etwas tun, steht auf dem, was versteckt würde."

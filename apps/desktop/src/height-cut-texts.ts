@@ -7,6 +7,8 @@ export interface HeightCutTexts {
   toggle: string;
   /** The switch in the bar of the open world, where only the paths are cut. */
   toggleOutside: string;
+  /** The switch where there are no paths with heights here to cut. */
+  unavailable: string;
   /** The upper end's name for a screen reader. */
   slider: string;
   /** The lower end's name for a screen reader. */
@@ -29,6 +31,7 @@ export const heightCutTexts: Record<Lang, HeightCutTexts> = {
   en: {
     toggle: "Cut away from above, and show paths only between two heights",
     toggleOutside: "Show paths only between two heights",
+    unavailable: "No paths with heights here to cut",
     slider: "Upper end of the cut",
     lowerSlider: "Lower end: paths below it are left out",
     sliderHint:
@@ -46,6 +49,7 @@ export const heightCutTexts: Record<Lang, HeightCutTexts> = {
   de: {
     toggle: "Von oben wegschneiden und Wege nur zwischen zwei Höhen zeigen",
     toggleOutside: "Wege nur zwischen zwei Höhen zeigen",
+    unavailable: "Hier gibt es keine Wege mit Höhen zum Schneiden",
     slider: "Oberes Ende des Schnitts",
     lowerSlider: "Unteres Ende: Wege darunter werden weggelassen",
     sliderHint:
