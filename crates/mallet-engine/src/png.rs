@@ -12,6 +12,11 @@ pub(crate) fn encode_rgba(
     rgb: &[u8],
     alpha: &[u8],
 ) -> std::io::Result<Vec<u8>> {
+    if !rgb.len().is_multiple_of(3) || rgb.len() / 3 != alpha.len() {
+        return Err(std::io::Error::other(
+            "the pixels do not match the opacities",
+        ));
+    }
     let rgba: Vec<u8> = rgb
         .as_chunks::<3>()
         .0
@@ -30,7 +35,7 @@ pub(crate) fn encode_rgb(width: u32, height: u32, rgb: &[u8]) -> std::io::Result
 /// Pixels of `channels` bytes each (3 for RGB, 4 for RGBA) as PNG.
 fn encode(width: u32, height: u32, rgb: &[u8], channels: usize) -> std::io::Result<Vec<u8>> {
     let row = (width as usize).saturating_mul(channels);
-    if row == 0 || rgb.len() != row.saturating_mul(height as usize) {
+    if row == 0 || height == 0 || rgb.len() != row.saturating_mul(height as usize) {
         return Err(std::io::Error::other("the pixels do not match the size"));
     }
     // Each row starts with its filter; none.
@@ -88,5 +93,9 @@ mod tests {
     fn a_wrong_size_is_refused() {
         assert!(encode_rgb(2, 2, &[0; 3]).is_err());
         assert!(encode_rgb(0, 0, &[]).is_err());
+        // No rows is no image, not an empty valid one.
+        assert!(encode_rgb(2, 0, &[]).is_err());
+        assert!(encode_rgba(1, 1, &[1, 2, 3], &[]).is_err());
+        assert!(encode_rgba(1, 1, &[1, 2, 3], &[255]).is_ok());
     }
 }

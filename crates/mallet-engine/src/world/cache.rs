@@ -70,6 +70,12 @@ pub struct PlaceStore {
     /// The stamp of the plugins the cells were read under
     /// ([`super::snapshot::WorldSnapshot::stamp`]), as of the last run.
     pub stamp: String,
+    /// Whether the last run judged every cell of the place that has a mesh,
+    /// so that the stamp says something about all of them. A store from
+    /// before this was kept, or from a run that did not judge everything,
+    /// is not: a check that finds no difference does not renew its stamp.
+    #[serde(default)]
+    pub complete: bool,
     /// By cell, as `column,row`.
     pub cells: BTreeMap<String, StoredCell>,
 }
@@ -83,6 +89,7 @@ impl PlaceStore {
             place: place.clone(),
             detector: detector.to_owned(),
             stamp: String::new(),
+            complete: false,
             cells: BTreeMap::new(),
         }
     }

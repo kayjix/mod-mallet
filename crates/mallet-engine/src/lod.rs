@@ -54,9 +54,13 @@ pub(crate) fn library(options: &ScanOptions, world: &str) -> Option<Arc<LodLibra
     let game = options.game().ok()?;
     let (game_dir, _) = options.located_game_dir()?;
     let key = format!(
-        "{}|{}|{}",
+        "{}|{}|{}|{}",
         game.id(),
         game_dir.display(),
+        options
+            .local_dir
+            .as_deref()
+            .map_or_else(String::new, |dir| dir.display().to_string()),
         world.to_ascii_lowercase()
     );
     let mut kept = LIBRARIES.lock().ok()?;
@@ -94,7 +98,9 @@ pub(crate) fn library(options: &ScanOptions, world: &str) -> Option<Arc<LodLibra
 /// The blocks of level of detail `world` has, coarsest first.
 pub fn lod_tiles(options: &ScanOptions, world: &str) -> LodTiles {
     let mut tiles: BTreeMap<Block, LodTile> = BTreeMap::new();
+    let mut unreadable = Vec::new();
     if let Some(library) = library(options, world) {
+        unreadable.extend(library.unreadable().iter().cloned());
         let (land, things) = library.blocks();
         for (block, is_land) in land
             .into_iter()
@@ -125,6 +131,7 @@ pub fn lod_tiles(options: &ScanOptions, world: &str) -> LodTiles {
     LodTiles {
         world: world.to_owned(),
         tiles,
+        unreadable,
     }
 }
 

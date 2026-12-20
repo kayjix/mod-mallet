@@ -38,6 +38,12 @@ export interface AreaObjects {
    */
   radius: number;
   /**
+   * What could not be read for this place, or only in part: plugins
+   * whose furniture could not be read, archives or the load order. What
+   * is missing from the lists above may be there all the same.
+   */
+  unreadable?: string[];
+  /**
    * The worldspace, by its internal name; for an interior cell, the
    * cell's editor ID.
    */

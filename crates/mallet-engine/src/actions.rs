@@ -736,6 +736,7 @@ fn proved_paths(
                 "repair of paths reads back otherwise than planned; left out"
             );
         }
+        let before = repair_count(repairs);
         repairs.between.retain(|choice| {
             !differ
                 .iter()
@@ -760,7 +761,19 @@ fn proved_paths(
         repairs.world.retain(|choice| {
             !drop_world.contains(&mallet_core::paths_world::place_key(&choice.location).as_str())
         });
+        // Every pass must take something out, or the next one is the same:
+        // a proof that names nothing of the repairs would repeat for ever.
+        if repair_count(repairs) >= before {
+            return Err(EngineError::PathsNotWritten(
+                "the read-back of the repairs names nothing that can be left out".to_owned(),
+            ));
+        }
     }
+}
+
+/// How many repairs `repairs` holds, for seeing that a pass took one out.
+fn repair_count(repairs: &mallet_core::walkway_repair::PathRepairs) -> usize {
+    repairs.between.len() + repairs.builds.len() + repairs.edits.len() + repairs.world.len()
 }
 
 /// The moves of `moves` that `built` makes, with where each lies, for the

@@ -219,8 +219,8 @@ pub fn area_routes(
             }
         }
     }
-    let after = if moves.is_empty() {
-        after
+    let (after, builds_failed) = if moves.is_empty() {
+        (after, 0)
     } else {
         after_moves(
             options,
@@ -245,6 +245,7 @@ pub fn area_routes(
         routes,
         left_out: area.left_out,
         changed: after.is_some() || any_moved,
+        builds_failed: u32::try_from(builds_failed).unwrap_or(u32::MAX),
     };
     let count = |state: RouteState| {
         answer
@@ -297,10 +298,11 @@ pub(crate) fn after_moves(
     after: Option<Vec<NavmeshShape>>,
     hidden: &[ObjectRef],
     (moves, builds): (&[ObjectMove], &[PathBuild]),
-) -> Option<Vec<NavmeshShape>> {
+) -> (Option<Vec<NavmeshShape>>, usize) {
     let mut changed: Vec<NavmeshShape> =
         crate::carry::shapes_after_moves(options, place, centre, moves, hidden).unwrap_or_default();
     let mut new: Vec<NavmeshShape> = Vec::new();
+    let mut failed = 0;
     for build in builds.iter().filter(|build| build.relay.is_some()) {
         let here = match &build.location {
             mallet_core::paths_between::PathLocation::Exterior { world, .. } => {
@@ -313,8 +315,17 @@ pub(crate) fn after_moves(
         if !here {
             continue;
         }
-        let Ok(made) = crate::path_relay::made(options, build, hidden, moves) else {
-            continue;
+        let made = match crate::path_relay::made(options, build, hidden, moves) {
+            Ok(made) => made,
+            Err(reason) => {
+                tracing::warn!(
+                    location = ?build.location,
+                    ?reason,
+                    "a region of paths to build could not be worked out: left out of the ways"
+                );
+                failed += 1;
+                continue;
+            }
         };
         for mesh in &made.built.repair.navmeshes {
             changed.retain(|shape| shape.id != mesh.after.id);
@@ -323,7 +334,7 @@ pub(crate) fn after_moves(
         new.extend(made.built.created.iter().map(|mesh| mesh.shape.clone()));
     }
     if changed.is_empty() && new.is_empty() {
-        return after;
+        return (after, failed);
     }
     let mut out: Vec<NavmeshShape> = after.unwrap_or_else(|| {
         near.navmeshes
@@ -342,7 +353,7 @@ pub(crate) fn after_moves(
         shape.used = true;
         shape
     }));
-    Some(out)
+    (Some(out), failed)
 }
 
 /// A way as the window draws it.

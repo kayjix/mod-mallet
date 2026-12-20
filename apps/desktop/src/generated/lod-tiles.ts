@@ -10,6 +10,11 @@ export interface LodTiles {
    */
   tiles: LodTile[];
   /**
+   * What could not be read while the files were found (the load order,
+   * archives): tiles of those are missing.
+   */
+  unreadable?: string[];
+  /**
    * The worldspace, by its internal name.
    */
   world: string;

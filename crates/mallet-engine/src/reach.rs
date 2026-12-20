@@ -389,7 +389,7 @@ pub fn spots_reach_after(
         .collect();
     let carried = walkways::carried(&hidden_objects, &near);
     let cut = (!carried.is_empty()).then(|| reachability::cut(&near.navmeshes, &carried));
-    let after = crate::routes::after_moves(
+    let (after, builds_failed) = crate::routes::after_moves(
         options,
         (place, centre),
         &near,
@@ -397,6 +397,12 @@ pub fn spots_reach_after(
         hidden,
         (&moves, builds),
     );
+    if builds_failed > 0 {
+        tracing::warn!(
+            builds_failed,
+            "regions of paths to build could not be worked out: the reach is checked without them"
+        );
+    }
     let shapes: &[NavmeshShape] = after.as_deref().unwrap_or(&near.navmeshes);
     // The doors and markers as the patch leaves them.
     let hidden_ids: HashSet<RecordId> = hidden.iter().map(record_id).collect();

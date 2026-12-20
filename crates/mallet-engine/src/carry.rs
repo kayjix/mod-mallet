@@ -50,6 +50,10 @@ struct Area {
     hidden: Vec<Shaped>,
     /// The objects that stay near the moved ones.
     standing: Vec<Shaped>,
+    /// How many more stood near them than [`MOST_STANDING`] and were not read.
+    standing_left_out: usize,
+    /// How many moved objects were not found or have no model.
+    moves_not_found: usize,
     /// The models read.
     meshes: BTreeMap<String, ModelMesh>,
     /// Every version of the meshes of the cells around.
@@ -170,12 +174,16 @@ fn read_area(
         .map(|object| (&object.id, object))
         .collect();
     let mut found_moves = Vec::new();
+    let mut moves_not_found = 0;
     for each in moves.iter().filter(|each| !each.is_still()) {
         let Some(object) = by_id.get(&record_id(&each.object)) else {
+            moves_not_found += 1;
             continue;
         };
         if let Some(shaped) = shaped(&mut reader, object, cell.as_ref()) {
             found_moves.push((shaped, each.clone()));
+        } else {
+            moves_not_found += 1;
         }
     }
     let moved_ids: HashSet<RecordId> = found_moves
@@ -206,7 +214,9 @@ fn read_area(
         })
         .collect();
     let skip: HashSet<&RecordId> = moved_ids.iter().chain(&hidden_ids).collect();
-    let standing = standing_near(&mut reader, &around_objects, &spots, &skip, cell.as_ref());
+    let (standing, standing_left_out) =
+        standing_near(&mut reader, &around_objects, &spots, &skip, cell.as_ref());
+    warn_left_out(place, moves_not_found, standing_left_out);
     let around = cells_around(place, cell.as_ref(), &spots);
     let (near, destinations, swimming) = if found_moves.is_empty() {
         (NearHidden::default(), Vec::new(), Vec::new())
@@ -239,12 +249,35 @@ fn read_area(
         moved: found_moves,
         hidden: hidden_found,
         standing,
+        standing_left_out,
+        moves_not_found,
         meshes,
         near,
         swimming,
         destinations,
         around,
     })
+}
+
+/// Says in the log what a read left out: moved objects not found or without
+/// a model (their paths are not carried along), and objects standing near
+/// them beyond the most that is read (the paths may run into those).
+fn warn_left_out(place: &str, moves_not_found: usize, standing_left_out: usize) {
+    if moves_not_found > 0 {
+        tracing::warn!(
+            place,
+            moves_not_found,
+            "moved objects not found or without a model: their paths are not carried along"
+        );
+    }
+    if standing_left_out > 0 {
+        tracing::warn!(
+            place,
+            standing_left_out,
+            most = MOST_STANDING,
+            "more objects stand near the moved ones than are read: the paths may run into the rest"
+        );
+    }
 }
 
 /// An object read up close as the analyses know it, with its model and
@@ -265,14 +298,15 @@ fn shaped(
 
 /// The objects of `objects` with a model that stand within
 /// [`STANDING_REACH`] of one of `spots`, but those of `skip`: what new
-/// paths must not run into.
+/// paths must not run into, and how many more there are than
+/// [`MOST_STANDING`] allows, which are left out.
 fn standing_near(
     reader: &mut mallet_game_bethesda::area::AreaReader,
     objects: &[AreaObject],
     spots: &[[f32; 2]],
     skip: &HashSet<&RecordId>,
     cell: Option<&RecordId>,
-) -> Vec<Shaped> {
+) -> (Vec<Shaped>, usize) {
     let near_spot = |object: &AreaObject| {
         spots.iter().any(|[x, y]| {
             (object.position[0] - x).abs() <= STANDING_REACH
@@ -280,13 +314,18 @@ fn standing_near(
         })
     };
     let mut standing = Vec::new();
+    let mut left_out = 0;
     for object in objects {
-        if standing.len() >= MOST_STANDING || skip.contains(&object.id) || !near_spot(object) {
+        if skip.contains(&object.id) || !near_spot(object) {
+            continue;
+        }
+        if standing.len() >= MOST_STANDING {
+            left_out += 1;
             continue;
         }
         standing.extend(shaped(reader, object, cell));
     }
-    standing
+    (standing, left_out)
 }
 
 /// The cells to read: inside the cell, outside those of `spots` and
@@ -493,6 +532,8 @@ fn summary(place: &str, area: &Area, repair: &PathsRepair, reach: WalkwayReach) 
         lost_doors: repair.lost_doors.iter().map(ToString::to_string).collect(),
         navmeshes,
         reach,
+        standing_left_out: count(area.standing_left_out),
+        moves_not_found: count(area.moves_not_found),
     }
 }
 
@@ -512,10 +553,12 @@ pub(crate) fn carried_records(
     let repair = area.repair();
     // The writer takes the doors from the version copied; the doors that
     // follow their doors are changed in the records below.
-    let copies: Vec<NavmeshShape> = repair
+    // One copy per mesh of the repair, in the same order, so that a mesh
+    // without a version before it cannot shift the pairing of the others.
+    let copies: Vec<Option<NavmeshShape>> = repair
         .navmeshes
         .iter()
-        .filter_map(|mesh| {
+        .map(|mesh| {
             let before = area.near.navmeshes.get(mesh.navmesh)?;
             let mut copy = mesh.after.clone();
             copy.doors.clone_from(&before.doors);
@@ -529,7 +572,7 @@ pub(crate) fn carried_records(
         .filter_map(|(mesh, copy)| {
             Some(Repaired {
                 before: area.near.navmeshes.get(mesh.navmesh)?,
-                after: copy,
+                after: copy.as_ref()?,
                 removed: &mesh.removed,
                 water: &mesh.water,
             })

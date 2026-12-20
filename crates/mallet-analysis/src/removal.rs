@@ -762,6 +762,11 @@ impl Analysis for OptionsNoLongerFit {
                 )
                 .with_arg("pluginCount", count(unfit.plugins.len()))
                 .with_arg("gone", gone)
+                // The options a reinstall cannot leave out, and whether a
+                // reinstall can change anything at all: the texts promise
+                // it only where it can.
+                .with_arg("stuckCount", count(unfit.stuck.len()))
+                .with_arg("reinstall", count(usize::from(unfit.action().is_some())))
                 .with_provider(Some(mod_ref.clone()));
                 match unfit.action() {
                     Some(action) => finding.with_action(action),
@@ -958,6 +963,39 @@ mod tests {
     }
 
     #[test]
+    fn options_no_other_option_can_replace_are_reported_without_a_reinstall() {
+        let facts = Facts {
+            plugins: vec![
+                plugin("Skyrim.esm", &[]),
+                plugin("Lighting.esp", &["Skyrim.esm"]),
+            ],
+            installers: vec![hub(
+                vec![step(
+                    "Patches",
+                    Selection::ExactlyOne,
+                    vec![option("College", recommended_if_active("College.esp"), &[])],
+                )],
+                vec![chosen("Patches", "College")],
+            )],
+            ..Facts::default()
+        };
+        let manager = Manager {
+            owners: Vec::new(),
+            switched_off: Vec::new(),
+        };
+        let findings = run_all(&Context::new(&facts, &manager));
+        let [unfit] = of_kind(&findings, "installer.options-no-longer-fit")[..] else {
+            panic!("expected one installer finding, got {findings:?}");
+        };
+        // Reported, but nothing a reinstall could leave out: the finding
+        // says so to the texts, which promise a reinstall only where it helps.
+        assert_eq!(unfit.args["count"], ArgValue::Number(1));
+        assert_eq!(unfit.args["stuckCount"], ArgValue::Number(1));
+        assert_eq!(unfit.args["reinstall"], ArgValue::Number(0));
+        assert!(unfit.actions.is_empty(), "{:?}", unfit.actions);
+    }
+
+    #[test]
     fn an_option_for_a_mod_that_went_is_left_out_by_a_reinstall() {
         let (facts, manager) = college_gone();
         let findings = run_all(&Context::new(&facts, &manager));
@@ -977,6 +1015,8 @@ mod tests {
             ArgValue::from("Lighting - College patch.esp")
         );
         assert_eq!(unfit.args["gone"], ArgValue::from("Immersive College"));
+        assert_eq!(unfit.args["stuckCount"], ArgValue::Number(0));
+        assert_eq!(unfit.args["reinstall"], ArgValue::Number(1));
         let [Action::ReinstallMod { tick, untick, .. }] = unfit.actions.as_slice() else {
             panic!("expected a reinstall, got {:?}", unfit.actions);
         };

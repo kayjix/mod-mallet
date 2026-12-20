@@ -54,6 +54,10 @@ pub struct LodTiles {
     pub world: String,
     /// The tiles, coarsest first.
     pub tiles: Vec<LodTile>,
+    /// What could not be read while the files were found (the load order,
+    /// archives): tiles of those are missing.
+    #[serde(default)]
+    pub unreadable: Vec<String>,
 }
 
 /// One block of level of detail.
@@ -127,6 +131,11 @@ pub struct AreaObjects {
     /// a move carries them along with what they stand on.
     #[serde(default)]
     pub markers: Vec<AreaMarker>,
+    /// What could not be read for this place, or only in part: plugins
+    /// whose furniture could not be read, archives or the load order. What
+    /// is missing from the lists above may be there all the same.
+    #[serde(default)]
+    pub unreadable: Vec<String>,
 }
 
 /// A character placed in the world (`ACHR`): who it is, what it does, and
@@ -237,6 +246,10 @@ pub struct AreaLand {
     pub world: String,
     /// The outside cells with land, from the south-west, row by row.
     pub cells: Vec<LandCell>,
+    /// The plugins that could not be read whole: landscape textures they
+    /// define are missing, so the ground may be painted wrong.
+    #[serde(default)]
+    pub unreadable: Vec<String>,
 }
 
 /// The ground of one outside cell. Numbers are little-endian and

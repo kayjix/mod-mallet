@@ -11,6 +11,14 @@
         "$ref": "#/$defs/LodTile"
       }
     },
+    "unreadable": {
+      "description": "What could not be read while the files were found (the load order,\narchives): tiles of those are missing.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
     "world": {
       "description": "The worldspace, by its internal name.",
       "type": "string"

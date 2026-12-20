@@ -134,6 +134,17 @@ pub enum WriteError {
     /// An outside cell lies beyond the grid the format can label.
     #[error("the cell {0:08X} lies outside the grid of a worldspace")]
     OutsideTheGrid(u32),
+    /// A cell has a place in the grid (`XCLC`) that is cut short: written as
+    /// it is it would become the worldspace's persistent cell.
+    #[error("the cell {0:08X} has a damaged place in the grid")]
+    DamagedGrid(u32),
+    /// A cell or worldspace was put among the records of their own type
+    /// instead of with their children.
+    #[error("the record {0:08X} is a cell or worldspace and cannot stand alone")]
+    CellOnItsOwn(u32),
+    /// A text holds a character the game's code page cannot write.
+    #[error("the text `{0}` holds a character the plugin format cannot write")]
+    Unwritable(String),
 }
 
 /// What a cell holds in the new plugin.
@@ -173,11 +184,27 @@ impl CellEntry {
 
     /// The cell's place in its worldspace's grid, from its `XCLC` field;
     /// `None` for a worldspace's persistent cell, which has none.
-    fn grid(&self) -> Option<(i32, i32)> {
-        let data = self.cell.first(b"XCLC")?;
-        let x = i32::from_le_bytes(data.get(0..4)?.try_into().ok()?);
-        let y = i32::from_le_bytes(data.get(4..8)?.try_into().ok()?);
-        Some((x, y))
+    ///
+    /// # Errors
+    ///
+    /// If the field is there but too short: that is a damaged cell, not a
+    /// persistent one.
+    fn grid(&self) -> Result<Option<(i32, i32)>, WriteError> {
+        let Some(data) = self.cell.first(b"XCLC") else {
+            return Ok(None);
+        };
+        let damaged = || WriteError::DamagedGrid(self.cell.form_id);
+        let x = data
+            .get(0..4)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(i32::from_le_bytes)
+            .ok_or_else(damaged)?;
+        let y = data
+            .get(4..8)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(i32::from_le_bytes)
+            .ok_or_else(damaged)?;
+        Ok(Some((x, y)))
     }
 }
 
@@ -315,6 +342,18 @@ impl PluginBuilder {
             .all(|record| (first..=LIGHT_LAST).contains(&(record.form_id & 0x00FF_FFFF)))
     }
 
+    /// The number the game gives the next record created in this plugin:
+    /// one past the highest of its own records, and not below 0x800, where
+    /// a plugin's own numbering starts.
+    fn next_object_id(&self) -> u32 {
+        let own = u32::try_from(self.masters.len()).unwrap_or(u32::MAX);
+        self.records()
+            .filter(|record| record.form_id >> 24 == own)
+            .map(|record| record.form_id & 0x00FF_FFFF)
+            .max()
+            .map_or(0x800, |highest| highest.saturating_add(1).max(0x800))
+    }
+
     /// The plugin's bytes.
     ///
     /// # Errors
@@ -328,6 +367,13 @@ impl PluginBuilder {
         let own = u32::try_from(self.masters.len()).unwrap_or(u32::MAX);
         if let Some(record) = self.records().find(|record| record.form_id >> 24 > own) {
             return Err(WriteError::UnknownMaster(record.form_id));
+        }
+        if let Some(record) = self
+            .top
+            .iter()
+            .find(|record| record.signature == *b"CELL" || record.signature == *b"WRLD")
+        {
+            return Err(WriteError::CellOnItsOwn(record.form_id));
         }
 
         let mut writer = Writer {
@@ -370,18 +416,18 @@ impl PluginBuilder {
         let mut hedr = Vec::new();
         hedr.extend(format.version.to_le_bytes());
         hedr.extend(writer.count.to_le_bytes());
-        hedr.extend(0x800u32.to_le_bytes());
+        hedr.extend(self.next_object_id().to_le_bytes());
         push_field(&mut header, *b"HEDR", &hedr)?;
         push_field(
             &mut header,
             *b"CNAM",
-            &zstring(self.author.as_deref().unwrap_or("Mod Mallet")),
+            &zstring(self.author.as_deref().unwrap_or("Mod Mallet"))?,
         )?;
         if let Some(description) = &self.description {
-            push_field(&mut header, *b"SNAM", &zstring(description))?;
+            push_field(&mut header, *b"SNAM", &zstring(description)?)?;
         }
         for master in &self.masters {
-            push_field(&mut header, *b"MAST", &zstring(master))?;
+            push_field(&mut header, *b"MAST", &zstring(master)?)?;
             push_field(&mut header, *b"DATA", &[0; 8])?;
         }
         let plugin_header = WrittenRecord {
@@ -538,7 +584,7 @@ impl Writer {
         let mut children = Vec::new();
         let mut placed = Vec::new();
         for cell in &world.cells {
-            match cell.grid() {
+            match cell.grid()? {
                 None => children.extend(self.cell(cell)?),
                 Some((x, y)) => {
                     let block = grid_label(x.div_euclid(32), y.div_euclid(32))
@@ -631,14 +677,38 @@ fn len_u32(len: usize) -> Result<u32, WriteError> {
     u32::try_from(len).map_err(|_| WriteError::TooLarge)
 }
 
-/// Text followed by the NUL byte that ends it.
-fn zstring(text: &str) -> Vec<u8> {
-    let mut bytes: Vec<u8> = text
-        .chars()
-        .map(|character| u8::try_from(u32::from(character)).unwrap_or(b'?'))
-        .collect();
+/// Text in the code page the games read (Windows-1252) followed by the NUL
+/// byte that ends it.
+///
+/// # Errors
+///
+/// If a character has no place in that code page: it is not replaced by
+/// another, since a master named differently is a master that is not found.
+fn zstring(text: &str) -> Result<Vec<u8>, WriteError> {
+    let mut bytes = Vec::with_capacity(text.len() + 1);
+    for character in text.chars() {
+        bytes.push(windows_1252(character).ok_or_else(|| WriteError::Unwritable(text.to_owned()))?);
+    }
     bytes.push(0);
-    bytes
+    Ok(bytes)
+}
+
+/// The byte Windows-1252 gives `character`, if it has one.
+fn windows_1252(character: char) -> Option<u8> {
+    const HIGH: [char; 32] = [
+        '\u{20AC}', '\u{81}', '\u{201A}', '\u{192}', '\u{201E}', '\u{2026}', '\u{2020}',
+        '\u{2021}', '\u{2C6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8D}', '\u{17D}',
+        '\u{8F}', '\u{90}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}',
+        '\u{2014}', '\u{2DC}', '\u{2122}', '\u{161}', '\u{203A}', '\u{153}', '\u{9D}', '\u{17E}',
+        '\u{178}',
+    ];
+    let code = u32::from(character);
+    if code < 0x80 || (0xA0..=0xFF).contains(&code) {
+        return u8::try_from(code).ok();
+    }
+    HIGH.iter()
+        .position(|known| *known == character)
+        .and_then(|at| u8::try_from(0x80 + at).ok())
 }
 
 #[cfg(test)]
@@ -892,6 +962,65 @@ mod tests {
         assert_eq!(
             builder.write(&Format::SKYRIM_SE),
             Err(WriteError::UnknownMaster(0x0500_0001))
+        );
+    }
+
+    /// The next object number in the header, read from the written bytes.
+    fn next_id(bytes: &[u8]) -> u32 {
+        // The header record (24 bytes), then `HEDR`: signature, size, and
+        // the version, the count and the next number.
+        u32::from_le_bytes(bytes[38..42].try_into().unwrap())
+    }
+
+    #[test]
+    fn the_next_object_number_follows_the_plugins_own_records() {
+        let mut builder = PluginBuilder::new(vec!["Skyrim.esm".to_owned()]);
+        builder.add_top_level(record(*b"KYWD", 0x0100_0A00, vec![]));
+        // An override of a master's record does not count.
+        builder.add_top_level(record(*b"KYWD", 0x0000_F000, vec![]));
+        let bytes = builder.write(&Format::SKYRIM_SE).unwrap();
+        assert_eq!(next_id(&bytes), 0xA01);
+        let empty = PluginBuilder::new(vec![]);
+        assert_eq!(next_id(&empty.write(&Format::SKYRIM_SE).unwrap()), 0x800);
+    }
+
+    #[test]
+    fn text_beyond_the_code_page_is_refused_not_turned_into_question_marks() {
+        let kept = PluginBuilder::new(vec!["Caf\u{e9} \u{2019}s.esp".to_owned()]);
+        assert!(kept.write(&Format::SKYRIM_SE).is_ok());
+        let lost = PluginBuilder::new(vec!["\u{4e2d}\u{6587}.esp".to_owned()]);
+        assert!(matches!(
+            lost.write(&Format::SKYRIM_SE),
+            Err(WriteError::Unwritable(_))
+        ));
+        assert_eq!(windows_1252('\u{20AC}'), Some(0x80));
+        assert_eq!(windows_1252('\u{2019}'), Some(0x92));
+        assert_eq!(windows_1252('\u{178}'), Some(0x9F));
+        assert_eq!(windows_1252('\u{e9}'), Some(0xE9));
+        assert_eq!(windows_1252('\u{4e2d}'), None);
+    }
+
+    #[test]
+    fn a_cell_or_worldspace_on_its_own_is_refused() {
+        for signature in [*b"CELL", *b"WRLD"] {
+            let mut builder = PluginBuilder::new(vec![]);
+            builder.add_top_level(record(signature, 0x801, vec![]));
+            assert_eq!(
+                builder.write(&Format::SKYRIM_SE),
+                Err(WriteError::CellOnItsOwn(0x801))
+            );
+        }
+    }
+
+    #[test]
+    fn a_cut_short_place_in_the_grid_is_refused_not_made_persistent() {
+        let mut builder = PluginBuilder::new(vec![]);
+        let world = record(*b"WRLD", 0x3C, vec![]);
+        let cell = record(*b"CELL", 0x801, vec![field(*b"XCLC", vec![1, 0, 0])]);
+        builder.add_to_exterior(&world, &cell, Children::Temporary, vec![]);
+        assert_eq!(
+            builder.write(&Format::SKYRIM_SE),
+            Err(WriteError::DamagedGrid(0x801))
         );
     }
 

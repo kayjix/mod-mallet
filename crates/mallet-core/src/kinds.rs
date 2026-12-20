@@ -191,6 +191,8 @@ pub const INSTALLER_OPTIONS_NO_LONGER_FIT: KindInfo = KindInfo {
         "plugins",
         "pluginCount",
         "gone",
+        "stuckCount",
+        "reinstall",
     ],
 };
 

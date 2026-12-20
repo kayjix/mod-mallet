@@ -50,6 +50,14 @@
       "type": "number",
       "format": "float"
     },
+    "unreadable": {
+      "description": "What could not be read for this place, or only in part: plugins\nwhose furniture could not be read, archives or the load order. What\nis missing from the lists above may be there all the same.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
     "world": {
       "description": "The worldspace, by its internal name; for an interior cell, the\ncell's editor ID.",
       "type": "string"

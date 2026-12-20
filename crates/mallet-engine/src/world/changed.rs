@@ -117,9 +117,15 @@ pub fn changed_since(reader: &mut dyn WorldReader, detector: &str, cache: &World
     }
     // Plugins that changed without changing a place (a reordering that kept
     // every winner, a plugin that touches nothing here): remember the new
-    // stamp, so that the next check can stop before reading.
+    // stamp, so that the next check can stop before reading. Only a store
+    // that a run judged whole can say so: one left partial by a stopped run
+    // or a failed cell keeps its doubt, since only its stored cells were
+    // compared here.
     if differing.is_empty() {
-        for store in stores.iter().filter(|store| store.detector == detector) {
+        for store in stores
+            .iter()
+            .filter(|store| store.detector == detector && store.complete)
+        {
             let mut store = store.clone();
             store.stamp.clone_from(&snapshot.stamp);
             if let Err(error) = cache.save_store(&store.place.clone(), &store) {

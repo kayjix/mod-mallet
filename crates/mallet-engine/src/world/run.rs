@@ -20,7 +20,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -662,6 +662,10 @@ fn run_inner(
     summary.workers = u32::try_from(workers).unwrap_or(u32::MAX);
     let model_cache = ModelCache::new(Arc::clone(&services.models));
     let failed = AtomicU32::new(0);
+    // Which tiles were begun: a tile without a result that was begun failed,
+    // whatever happened to the run after it; one that was not begun was
+    // only not reached.
+    let begun: Vec<AtomicBool> = work.iter().map(|_| AtomicBool::new(false)).collect();
     let detect_started = Instant::now();
     let done: Vec<Option<TileDone>> = run_indexed(
         work.len(),
@@ -669,6 +673,9 @@ fn run_inner(
         request.low_priority,
         control,
         &|index| {
+            if let Some(flag) = begun.get(index) {
+                flag.store(true, Ordering::SeqCst);
+            }
             let Some(item) = work.get(index) else {
                 return TileDone {
                     detected: Vec::new(),
@@ -846,12 +853,13 @@ fn run_inner(
     summary.models_read = u32::try_from(model_cache.counts().0).unwrap_or(u32::MAX);
     summary.cells_failed = failed.load(Ordering::Relaxed);
     let mut judged_now: Vec<(PlaceKey, Cell)> = Vec::new();
-    for (item, finished) in work.iter().zip(done) {
+    for ((item, finished), began) in work.iter().zip(done).zip(&begun) {
         let Some(finished) = finished else {
             // A tile without a result: either its work failed as a whole, or
             // the run was stopped before it began. A stop is no failure: its
-            // cells are only not done yet.
-            if !control.is_cancelled() {
+            // cells are only not done yet. A tile that was begun and has no
+            // result failed, whether or not the run was stopped after it.
+            if began.load(Ordering::SeqCst) || !control.is_cancelled() {
                 summary.cells_failed = summary
                     .cells_failed
                     .saturating_add(u32::try_from(item.misses.len()).unwrap_or(u32::MAX));
@@ -901,12 +909,14 @@ fn run_inner(
             // to (it was stopped, or a cell failed), or only a part of what is
             // kept, cannot say that: the cells without a fresh result keep
             // the stamp (and so the doubt) they had.
-            let asked_all = snapshot.places.get(place).is_none_or(|data| {
+            // A place the snapshot does not know, or a cell without data, is
+            // not covered: only a cell known to have no mesh needs no result.
+            let asked_all = snapshot.places.get(place).is_some_and(|data| {
                 data.scope.iter().all(|cell| {
                     cells.contains(cell)
                         || snapshot
                             .cell(place, *cell)
-                            .is_none_or(|data| !data.has_navmesh())
+                            .is_some_and(|data| !data.has_navmesh())
                 })
             });
             let covered = asked_all
@@ -914,6 +924,7 @@ fn run_inner(
                     .cells
                     .keys()
                     .all(|key| parse_cell_key(key).is_some_and(|cell| cells.contains(&cell)));
+            store.complete = covered;
             if covered {
                 store.stamp.clone_from(&snapshot.stamp);
             }

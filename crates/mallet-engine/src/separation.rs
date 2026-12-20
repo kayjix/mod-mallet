@@ -278,6 +278,7 @@ pub fn carried_moves(options: &ScanOptions, place: &str, moves: &[ObjectMove]) -
     let mut found: Vec<ObjectMove> = Vec::new();
     let mut left: Vec<&ObjectMove> = outside;
     let mut scenes = 0usize;
+    let mut unread = 0usize;
     while let Some(first) = left.first().copied() {
         let near = |each: &ObjectMove| {
             f64::from(each.from[0] - first.from[0]).hypot(f64::from(each.from[1] - first.from[1]))
@@ -292,6 +293,11 @@ pub fn carried_moves(options: &ScanOptions, place: &str, moves: &[ObjectMove]) -
         let Some(carried) = read_scene(options, place, centre, |scene, _| {
             separation::carried_moves(scene, &given)
         }) else {
+            unread += 1;
+            tracing::warn!(
+                place,
+                "a scene could not be read: what stands on its moved objects is not found"
+            );
             continue;
         };
         for each in carried {
@@ -308,7 +314,11 @@ pub fn carried_moves(options: &ScanOptions, place: &str, moves: &[ObjectMove]) -
         elapsed_ms = started.elapsed().as_millis(),
         "found what stands on moved objects and has no move of its own"
     );
-    if let (Some(key), Ok(mut kept)) = (key, KEPT_CARRIED.lock()) {
+    // A partial answer is not kept under the key of the whole one: asked
+    // again, the scenes are read again.
+    if unread == 0
+        && let (Some(key), Ok(mut kept)) = (key, KEPT_CARRIED.lock())
+    {
         kept.retain(|(known, _)| *known != key);
         kept.push((key, std::sync::Arc::new(found.clone())));
         if kept.len() > KEPT {

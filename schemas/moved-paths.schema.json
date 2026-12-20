@@ -54,6 +54,13 @@
         "type": "string"
       }
     },
+    "movesNotFound": {
+      "description": "Moved objects whose place or model could not be found, so that their\npaths are not carried along.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 0,
+      "minimum": 0
+    },
     "navmeshes": {
       "description": "Each navigation mesh that changes: what is taken out, laid and\ncarried along, to draw.",
       "type": "array",
@@ -74,6 +81,13 @@
     "reach": {
       "description": "Where characters still go, compared with the paths before the move.",
       "$ref": "#/$defs/WalkwayReach"
+    },
+    "standingLeftOut": {
+      "description": "How many objects that stay near the moved ones were left out of what\nthe new paths must not run into, because more than the most that is\nread stand there. Not zero: the paths laid may run into them.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 0,
+      "minimum": 0
     }
   },
   "required": [
