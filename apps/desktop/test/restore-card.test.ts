@@ -16,6 +16,7 @@ import {
   touchedEntries,
   versionDecision,
 } from "../src/restore-card.ts";
+import { RESTORE_LEVELS } from "../src/wand-chain.ts";
 
 const object = (plugin: string, localId: number, model: string, name?: string): AreaObject =>
   ({
@@ -108,6 +109,16 @@ test("R5 the versions panel names who decided: you, the load order, or still ope
   assert.equal(versionDecision(3, false, [{ decided: true }, { decided: false }]), "open");
   assert.equal(versionDecision(3, false, []), "load-order");
   assert.equal(versionDecision(1, false, []), "only");
+});
+
+test("R5 where no version is fully in the game, the panel says it cannot tell", () => {
+  assert.equal(versionDecision(3, false, [], false), "unknown");
+  assert.equal(versionDecision(1, true, [{ decided: false }], false), "unknown");
+});
+
+test("R3 the default choice is the wand's standing level, then the object alone", () => {
+  assert.equal(RESTORE_CHOICES[0], RESTORE_LEVELS.standing);
+  assert.equal(RESTORE_CHOICES[1], RESTORE_LEVELS.object);
 });
 
 test("R5 a remembered choice outranks an open duel for what the game shows now", () => {

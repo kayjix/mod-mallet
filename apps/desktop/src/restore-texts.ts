@@ -37,6 +37,7 @@ export interface RestoreTexts {
   /** How many objects are touched, and the action that lights them all. */
   touched: (count: number) => string;
   highlightAll: string;
+  notInView: string;
   highlightHint: string;
   /** The two choices, the default first, with their tooltips. */
   choiceWith: string;
@@ -95,6 +96,7 @@ const en: RestoreTexts = {
   gistPlain: "Brings back the game's version of this object.",
   touched: (count) => `${objects(count)} touched`,
   highlightAll: "Highlight all",
+  notInView: "Not in view",
   highlightHint: "Lights every object this touches in the 3D view for a moment.",
   choiceWith: "With what stands on it",
   choiceOnly: "This object only",
@@ -153,6 +155,7 @@ const de: RestoreTexts = {
   gistPlain: "Holt die Fassung des Spiels für dieses Objekt zurück.",
   touched: (count) => `${objekte(count)} betroffen`,
   highlightAll: "Alle hervorheben",
+  notInView: "Nicht in der Ansicht",
   highlightHint: "Lässt jedes betroffene Objekt kurz in der 3D-Ansicht leuchten.",
   choiceWith: "Mit dem, was darauf steht",
   choiceOnly: "Nur dieses Objekt",

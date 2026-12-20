@@ -112,20 +112,25 @@ export function choiceOfLevel(level: number): 1 | 2 | null {
 }
 
 /** How the game's version of a model came to be the one in use. */
-export type VersionDecision = "user" | "load-order" | "open" | "only";
+export type VersionDecision = "user" | "load-order" | "open" | "only" | "unknown";
 
 /**
  * Who decided which version of a model the game shows: you (a remembered
  * choice for the model, or every duel over its files decided), the load order
  * (several versions and no decision asked), or still open (a duel over its
- * files nobody decided). `duels` holds for each duel over the model's files
+ * files nobody decided), or unknown where no version is fully in the game
+ * (`inGameKnown` false). `duels` holds for each duel over the model's files
  * whether it is decided.
  */
 export function versionDecision(
   versions: number,
   chosenHere: boolean,
   duels: readonly { decided: boolean }[],
+  inGameKnown = true,
 ): VersionDecision {
+  if (!inGameKnown) {
+    return "unknown";
+  }
   if (chosenHere) {
     return "user";
   }

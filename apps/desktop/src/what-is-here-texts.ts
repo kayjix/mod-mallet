@@ -15,7 +15,7 @@ export interface WhatIsHereTexts {
   versionsReading: string;
   versionsNone: string;
   /** Who decided which version the game shows, and the way to where it is decided. */
-  decision: Record<"user" | "load-order" | "open" | "only", string>;
+  decision: Record<"user" | "load-order" | "open" | "only" | "unknown", string>;
   decideInAssets: string;
   placeFile: string;
   elsewhere: string;
@@ -51,6 +51,7 @@ const en: WhatIsHereTexts = {
     "load-order": "The game uses this one: the load order decided",
     open: "The game uses this one for now: still open",
     only: "The game uses this one: it is the only one",
+    unknown: "Mod Mallet cannot tell which one the game uses",
   },
   decideInAssets: "Decide in Asset collisions",
   placeFile: "Place file",
@@ -88,6 +89,7 @@ const de: WhatIsHereTexts = {
     "load-order": "Das Spiel nutzt diese: die Ladereihenfolge hat entschieden",
     open: "Das Spiel nutzt diese vorerst: noch offen",
     only: "Das Spiel nutzt diese: es gibt nur diese",
+    unknown: "Mod Mallet kann nicht sagen, welche das Spiel nutzt",
   },
   decideInAssets: "In Asset-Kollisionen entscheiden",
   placeFile: "Ort-Akte",

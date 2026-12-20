@@ -203,6 +203,7 @@ function VersionsPanel({ model }: { model: string }) {
     all.length,
     winning !== undefined && chosen === winning.id,
     duels.map(({ rendered }) => ({ decided: decisions[rendered.duel.id] !== undefined })),
+    winning !== undefined,
   );
   const duel = duels.find(({ rendered }) => decisions[rendered.duel.id] === undefined) ?? duels[0];
   return (
@@ -227,7 +228,15 @@ function VersionsPanel({ model }: { model: string }) {
         })}
       </ul>
       <p className="what-is-here-decision" data-decision={decision}>
-        <Badge tone={decision === "open" ? "warning" : decision === "user" ? "ok" : "neutral"}>
+        <Badge
+          tone={
+            decision === "open" || decision === "unknown"
+              ? "warning"
+              : decision === "user"
+                ? "ok"
+                : "neutral"
+          }
+        >
           {w.decision[decision]}
         </Badge>
         {(duel !== undefined || all.length > 1) && (

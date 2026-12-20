@@ -107,6 +107,7 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
   const { patchChoices } = useSession();
   const [open, setOpen] = useState(false);
   const [after, setAfter] = useState(false);
+  const [notInView, setNotInView] = useState(false);
   const [done, setDone] = useState<{
     before: typeof patchChoices;
     back: number;
@@ -294,10 +295,19 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
           type="button"
           className="small quiet"
           title={s.highlightHint}
-          onClick={() => locate([...touched.back, ...touched.hide].map((entry) => entry.id))}
+          onClick={() => {
+            const all = [...touched.back, ...touched.hide];
+            setNotInView(
+              !locate(
+                all.map((entry) => entry.id),
+                all[0]?.at,
+              ),
+            );
+          }}
         >
           {s.highlightAll}
         </button>
+        {notInView && <span className="aside">{s.notInView}</span>}
       </p>
       <fieldset className="segmented restore-levels" data-size="small" aria-label={s.levelsHint}>
         {RESTORE_CHOICES.map((at) => (

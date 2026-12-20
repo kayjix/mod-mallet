@@ -525,13 +525,14 @@ take along, and that the list, the passage head and the view agree) belong to
   at most 40 entries of a group are listed, the rest are counted ("and 12
   more"). The warnings are chips with ⓘ (*N would float*, *N stand inside*)
   with *Add all*; nothing is explained in a paragraph.
-- **R5, the card does not decide a mesh.** *Versions of its mesh and textures* became
+- **R5, the card does not decide a mesh.** *What is going on here?* became
   *Versions of its mesh and textures*: no *Show this version* and no *Take my
   choice back*. It lists the versions, marks the one the game uses now and
   says who decided that: *you* (a remembered choice for the model, or every
   duel over its files decided), *the load order* (several versions, nothing
-  asked), *still open* (a duel over its files nobody decided) or *the only
-  one* (`versionDecision`). *Decide in Asset collisions* leads to the first
+  asked), *still open* (a duel over its files nobody decided), *the only
+  one*, or, where no version is fully in the game, *Mod Mallet cannot tell
+  which one the game uses* (`versionDecision`). *Decide in Asset collisions* leads to the first
   open duel over the model (`openCompare`). *Placed by …* and *First placed
   by …* stay.
 - **R6, every decision can be undone where it was made.** An object brought
@@ -540,7 +541,10 @@ take along, and that the list, the passage head and the view agree) belong to
   whole panel's change; a hidden object shows *Show it again*. These use
   the existing `withRestores` and the hide choice, not new functions.
 - **R7, decisions belong where they are made.** Assets are decided in Asset
-  collisions, with links across; the card only points there.
+  collisions, with links across; the card only points there. A remembered
+  version choice shows as the *you decided* badge with the link; there is no
+  reset button on the card. R6 and R7 are not unit-tested (they are wiring of
+  existing functions); *Highlight all* says *Not in view* where no view takes it.
 
 ### Places where characters do something
 
