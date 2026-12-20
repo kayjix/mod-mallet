@@ -598,6 +598,7 @@ function MeshCanvas({
       } catch {
         continue;
       }
+      // Normals are not read here; a zero stand-in keeps the check to the other arrays.
       if (!meshFits(positions, new Float32Array(positions.length), uvs, indices)) {
         continue;
       }

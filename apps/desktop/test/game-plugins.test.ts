@@ -21,3 +21,17 @@ test("look-alikes of a mod are not the game's", () => {
     assert.equal(isGamePlugin(name), false, name);
   }
 });
+
+test("DLC of other games and real Creation Club names are recognised", () => {
+  for (const name of [
+    "DeadMoney.esm",
+    "Anchorage.esm",
+    "DLCFrostcrag.esp",
+    "Knights.esp",
+    "SkyrimVR.esm",
+    "ccBGSFO4001-PipBoy(Black).esl",
+    "ccBGSSSE037-Curios.esl",
+  ]) {
+    assert.equal(isGamePlugin(name), true, name);
+  }
+});
