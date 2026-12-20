@@ -26,6 +26,43 @@ pub struct ObjectAnchors {
     pub reasons: Vec<Anchor>,
 }
 
+/// What came back when the ties of some objects were asked for: the answer,
+/// or why there is none. No answer never reads as "nothing ties them".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnchorsAnswer {
+    /// One answer per object asked about, in order; `None` where it is not
+    /// known, and then [`Self::unknown`] says why.
+    pub anchors: Option<Vec<ObjectAnchors>>,
+    /// Why the ties are not known; `None` when they are.
+    pub unknown: Option<AnchorsUnknown>,
+}
+
+/// Why the ties of objects are not known.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnchorsUnknown {
+    /// What went wrong.
+    pub why: AnchorsUnknownWhy,
+    /// The plugins that could not be read whole, by file name, when that is
+    /// why; what points at an object may be in them.
+    pub plugins: Vec<String>,
+}
+
+/// What kept the ties of objects from being found.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum AnchorsUnknownWhy {
+    /// The game or its folder is not known, so no plugin was read.
+    SetupUnknown,
+    /// Some plugins could not be read whole.
+    PluginsUnreadable,
+    /// The answers did not match the objects asked about.
+    NotMatched,
+}
+
 /// Whether an object can be hidden.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,

@@ -309,18 +309,50 @@ impl LodLibrary {
             .find_map(|source| self.read_from(&path, *source))
     }
 
+    /// The loose file at `path` below the folder number `layer`.
+    fn loose_file(&self, layer: usize, path: &str) -> Option<PathBuf> {
+        let folder = self.folders.get(layer)?;
+        // Paths are kept in lower case; a file system that tells case apart
+        // is asked for the file as it is spelt.
+        let exact = folder.join(path);
+        Some(if exact.is_file() {
+            exact
+        } else {
+            crate::locate::on_disk(folder, path)
+        })
+    }
+
+    /// A text that changes when the file [`Self::read`] would read at
+    /// `path` is another one or was changed: where it lies, its size and
+    /// its time. `None` if no version of it can be found. Reads no file.
+    pub fn identity(&self, path: &str) -> Option<String> {
+        let path = files::normalize(path);
+        let describe = |file: &Path| {
+            let meta = std::fs::metadata(file).ok()?;
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |since| since.as_nanos());
+            Some(format!("{}|{}|{modified}", meta.len(), file.display()))
+        };
+        self.files
+            .get(&path)?
+            .iter()
+            .rev()
+            .find_map(|source| match *source {
+                Source::Loose(layer) => describe(&self.loose_file(layer, &path)?),
+                Source::Archive { archive, index } => {
+                    let (file, _) = self.archives.get(archive)?;
+                    Some(format!("{}|{index}", describe(file)?))
+                }
+            })
+    }
+
     fn read_from(&self, path: &str, source: Source) -> Option<Vec<u8>> {
         match source {
             Source::Loose(layer) => {
-                let folder = self.folders.get(layer)?;
-                // Paths are kept in lower case; a file system that tells
-                // case apart is asked for the file as it is spelt.
-                let exact = folder.join(path);
-                let file = if exact.is_file() {
-                    exact
-                } else {
-                    crate::locate::on_disk(folder, path)
-                };
+                let file = self.loose_file(layer, path)?;
                 let small = std::fs::metadata(&file).is_ok_and(|meta| meta.len() <= MAX_LOOSE);
                 small.then(|| std::fs::read(&file).ok()).flatten()
             }
@@ -431,6 +463,24 @@ mod tests {
         // Without the folders, the mod's file is not seen.
         let plain = LodLibrary::open(Game::SkyrimSe, game.path(), None, "Tamriel");
         assert_eq!(plain.blocks().0.len(), 1);
+    }
+
+    #[test]
+    fn a_file_changed_in_place_has_another_identity() {
+        let game = tempfile::tempdir().unwrap();
+        let folder = game.path().join("Data/Meshes/Clutter");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("box.nif");
+        std::fs::write(&file, b"one").unwrap();
+        let prefixes = ["meshes/".to_owned()];
+        let library = LodLibrary::with_prefixes(Game::SkyrimSe, game.path(), None, &prefixes);
+        let before = library.identity("meshes/clutter/box.nif").unwrap();
+        assert_eq!(library.identity("meshes/clutter/box.nif").unwrap(), before);
+        // A bigger file is another one even where the time is the same.
+        std::fs::write(&file, b"another one").unwrap();
+        let after = library.identity("meshes/clutter/box.nif").unwrap();
+        assert_ne!(before, after);
+        assert_eq!(library.identity("meshes/clutter/none.nif"), None);
     }
 
     #[test]

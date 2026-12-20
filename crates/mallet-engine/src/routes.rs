@@ -712,3 +712,60 @@ mod tests {
         assert_eq!(store.lock().unwrap().len(), KEPT);
     }
 }
+
+#[cfg(test)]
+mod build_tests {
+    use mallet_core::paths_between::PathLocation;
+
+    use super::*;
+
+    fn build(cell: &str, relay: bool) -> PathBuild {
+        PathBuild {
+            location: PathLocation::Interior {
+                cell: cell.to_owned(),
+            },
+            plugin: String::new(),
+            objects: Vec::new(),
+            relay: relay.then(mallet_core::path_build::PathRelay::default),
+        }
+    }
+
+    fn failed(place: &str, centre: Option<[f32; 2]>, builds: &[PathBuild]) -> usize {
+        // A setup that is not known: no region can be worked out.
+        let options = ScanOptions {
+            game: Some("no-such-game".to_owned()),
+            ..ScanOptions::default()
+        };
+        let (after, failed) = after_moves(
+            &options,
+            (place, centre),
+            &NearHidden::default(),
+            None,
+            &[],
+            (&[], builds),
+        );
+        assert!(after.is_none(), "nothing was made, so nothing is changed");
+        failed
+    }
+
+    #[test]
+    fn a_region_that_cannot_be_worked_out_is_counted() {
+        let builds = [build("SyntheticCell", true), build("syntheticcell", true)];
+        assert_eq!(failed("SyntheticCell", None, &builds), 2);
+    }
+
+    #[test]
+    fn builds_elsewhere_or_without_a_relay_are_not_counted() {
+        let builds = [build("OtherCell", true), build("SyntheticCell", false)];
+        assert_eq!(failed("SyntheticCell", None, &builds), 0);
+        // An outside place does not take an interior's build.
+        assert_eq!(
+            failed(
+                "SyntheticCell",
+                Some([0.0, 0.0]),
+                &[build("SyntheticCell", true)]
+            ),
+            0
+        );
+    }
+}

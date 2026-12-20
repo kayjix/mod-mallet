@@ -763,12 +763,19 @@ fn proved_paths(
         });
         // Every pass must take something out, or the next one is the same:
         // a proof that names nothing of the repairs would repeat for ever.
-        if repair_count(repairs) >= before {
-            return Err(EngineError::PathsNotWritten(
-                "the read-back of the repairs names nothing that can be left out".to_owned(),
-            ));
-        }
+        ensure_progress(before, repair_count(repairs))?;
     }
+}
+
+/// Fails if a pass of [`proved_paths`] left as many repairs as it started
+/// with: the next pass would be the same, for ever.
+fn ensure_progress(before: usize, after: usize) -> Result<(), EngineError> {
+    if after >= before {
+        return Err(EngineError::PathsNotWritten(
+            "the read-back of the repairs names nothing that can be left out".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// How many repairs `repairs` holds, for seeing that a pass took one out.
@@ -1038,6 +1045,35 @@ mod world_drop_tests {
     use super::*;
     use mallet_core::paths_between::PathFixRefusal;
     use mallet_core::repair_proof::{RepairKind, RepairProof};
+
+    #[test]
+    fn a_pass_that_takes_nothing_out_stops_the_loop() {
+        assert!(ensure_progress(3, 2).is_ok());
+        assert!(ensure_progress(1, 0).is_ok());
+        assert!(matches!(
+            ensure_progress(3, 3),
+            Err(EngineError::PathsNotWritten(_))
+        ));
+        assert!(ensure_progress(3, 4).is_err());
+        assert!(ensure_progress(0, 0).is_err());
+    }
+
+    #[test]
+    fn repairs_are_counted_over_every_kind() {
+        let mut repairs = mallet_core::walkway_repair::PathRepairs::default();
+        assert_eq!(repair_count(&repairs), 0);
+        repairs.edits.push(mallet_core::path_edits::PathEdit {
+            id: "e".to_owned(),
+            order: 1,
+            location: mallet_core::paths_between::PathLocation::Interior {
+                cell: "SyntheticCell".to_owned(),
+            },
+            tool: mallet_core::path_edits::PathTool::Block {
+                triangles: Vec::new(),
+            },
+        });
+        assert_eq!(repair_count(&repairs), 1);
+    }
 
     fn proof(as_planned: bool, reach_checked: bool, lost: &[&str]) -> RepairProof {
         RepairProof {

@@ -120,6 +120,7 @@ fn object(cell: Cell, number: u32, model: Option<&str>) -> WorldObject {
             moved: None,
         },
         model: model.map(str::to_owned),
+        model_identity: Hash128::default(),
         bounds: None,
         kind: None,
         passable: model.is_none(),
@@ -1130,4 +1131,17 @@ fn a_run_of_a_part_does_not_say_the_rest_is_current() {
     let found = changed_since(&mut reader, "d1", &cache);
     assert!(!found.without_reading);
     assert!(found.changed.iter().any(|place| place.cell == (1, 1)));
+}
+
+#[test]
+fn a_mesh_replaced_under_the_same_name_judges_the_cells_around_it_again() {
+    let cells = judged_after(
+        |snapshot| {
+            let object = &mut cell_mut(snapshot, (2, 2)).objects[0];
+            object.model_identity = Hash128(99);
+        },
+        "d1",
+    );
+    assert!(cells.contains(&(2, 2)));
+    assert_eq!(cells.len(), 9);
 }

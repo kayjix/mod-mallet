@@ -537,6 +537,44 @@ fn summary(place: &str, area: &Area, repair: &PathsRepair, reach: WalkwayReach) 
     }
 }
 
+/// One copy per mesh of `repair`, in the same order, with the doors of the
+/// version before it; `None` for a mesh without a version before it.
+fn copies_with_doors(repair: &PathsRepair, near: &NearHidden) -> Vec<Option<NavmeshShape>> {
+    repair
+        .navmeshes
+        .iter()
+        .map(|mesh| {
+            let before = near.navmeshes.get(mesh.navmesh)?;
+            let mut copy = mesh.after.clone();
+            copy.doors.clone_from(&before.doors);
+            Some(copy)
+        })
+        .collect()
+}
+
+/// The meshes of `repair` with their `copies` ([`copies_with_doors`]): a
+/// mesh without a copy is left out and shifts the pairing of none of the
+/// others.
+fn repaired_pairs<'a>(
+    repair: &'a PathsRepair,
+    near: &'a NearHidden,
+    copies: &'a [Option<NavmeshShape>],
+) -> Vec<Repaired<'a>> {
+    repair
+        .navmeshes
+        .iter()
+        .zip(copies)
+        .filter_map(|(mesh, copy)| {
+            Some(Repaired {
+                before: near.navmeshes.get(mesh.navmesh)?,
+                after: copy.as_ref()?,
+                removed: &mesh.removed,
+                water: &mesh.water,
+            })
+        })
+        .collect()
+}
+
 /// The records of the navigation meshes that `moves` change, with the
 /// paths over the objects of `hidden` there repaired in the same copies
 /// (ADR 0096), for the plugin of paths; and what the repair does. The
@@ -555,29 +593,8 @@ pub(crate) fn carried_records(
     // follow their doors are changed in the records below.
     // One copy per mesh of the repair, in the same order, so that a mesh
     // without a version before it cannot shift the pairing of the others.
-    let copies: Vec<Option<NavmeshShape>> = repair
-        .navmeshes
-        .iter()
-        .map(|mesh| {
-            let before = area.near.navmeshes.get(mesh.navmesh)?;
-            let mut copy = mesh.after.clone();
-            copy.doors.clone_from(&before.doors);
-            Some(copy)
-        })
-        .collect();
-    let repaired: Vec<Repaired<'_>> = repair
-        .navmeshes
-        .iter()
-        .zip(&copies)
-        .filter_map(|(mesh, copy)| {
-            Some(Repaired {
-                before: area.near.navmeshes.get(mesh.navmesh)?,
-                after: copy.as_ref()?,
-                removed: &mesh.removed,
-                water: &mesh.water,
-            })
-        })
-        .collect();
+    let copies = copies_with_doors(&repair, &area.near);
+    let repaired = repaired_pairs(&repair, &area.near, &copies);
     let mut records = if repaired.is_empty() {
         Vec::new()
     } else {
@@ -643,4 +660,73 @@ fn as_f32(value: i32) -> f32 {
 
 fn count(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod pairing_tests {
+    use std::collections::BTreeSet;
+
+    use mallet_analysis::navmesh_repair::RepairedNavmesh;
+    use mallet_core::facts::objects::Place;
+
+    use super::*;
+
+    fn shape(number: u32, doors: u32) -> NavmeshShape {
+        NavmeshShape {
+            id: RecordId::new("synthetic.esp", number),
+            plugin: "synthetic.esp".to_owned(),
+            used: true,
+            place: Place::Exterior {
+                worldspace: RecordId::new("synthetic.esp", 1),
+            },
+            place_name: None,
+            vertices: Vec::new(),
+            triangles: Vec::new(),
+            edges: Vec::new(),
+            doors: (0..doors)
+                .map(|door| (door, RecordId::new("synthetic.esp", 0x900 + door)))
+                .collect(),
+        }
+    }
+
+    fn repaired(navmesh: usize, number: u32) -> RepairedNavmesh {
+        RepairedNavmesh {
+            navmesh,
+            after: shape(number, 0),
+            removed: BTreeSet::new(),
+            added: Vec::new(),
+            water: BTreeSet::new(),
+            moved: BTreeSet::new(),
+            blocked: BTreeSet::new(),
+        }
+    }
+
+    #[test]
+    fn a_mesh_without_a_version_before_it_shifts_the_pairing_of_no_other() {
+        let near = NearHidden {
+            navmeshes: vec![shape(1, 2), shape(2, 1)],
+            ..NearHidden::default()
+        };
+        // The first mesh of the repair has no version before it (index 7).
+        let repair = PathsRepair {
+            navmeshes: vec![repaired(7, 10), repaired(1, 20), repaired(0, 30)],
+            ..PathsRepair::default()
+        };
+        let copies = copies_with_doors(&repair, &near);
+        assert_eq!(copies.len(), 3);
+        assert!(copies.first().is_some_and(Option::is_none));
+        let pairs = repaired_pairs(&repair, &near, &copies);
+        let seen: Vec<(u32, u32, usize)> = pairs
+            .iter()
+            .map(|pair| {
+                (
+                    pair.before.id.local_id,
+                    pair.after.id.local_id,
+                    pair.after.doors.len(),
+                )
+            })
+            .collect();
+        // Each copy carries the doors of its own version before it.
+        assert_eq!(seen, [(2, 20, 1), (1, 30, 2)]);
+    }
 }

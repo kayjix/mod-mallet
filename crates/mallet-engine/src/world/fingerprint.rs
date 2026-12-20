@@ -132,6 +132,7 @@ fn hash_object(object: &WorldObject) -> Hash128 {
     }
     hasher.int(i64::from(placed.scale));
     hasher.text(object.model.as_deref().unwrap_or(""));
+    hasher.hash(object.model_identity);
     hasher.text(&format!("{:?}|{:?}", object.bounds, object.kind));
     hasher.number(u64::from(object.passable));
     hasher.finish()

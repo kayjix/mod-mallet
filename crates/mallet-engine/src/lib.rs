@@ -90,7 +90,7 @@ pub use actions::{
     CreatedPatch, ManagerLink, ManagerOptions, create_patch, install_manager_link, manager_link,
     patch_file, run_action, run_actions, save_patch_report, set_mallet_tool,
 };
-pub use anchors::object_anchors;
+pub use anchors::{object_anchors, object_anchors_answer};
 pub use area::{
     area_land, area_mesh, area_objects, area_texture, game_icon, interior_cells, interior_objects,
     world_land,
@@ -583,20 +583,12 @@ fn scan_with(
     let (read, took) = paths;
     // The readings come back one per reading asked, in order; anything else
     // cannot be matched to its place and is not used, and is reported.
-    let read = if read.len() == readings.len() {
-        read
-    } else {
-        tracing::error!(
-            asked = readings.len(),
-            answered = read.len(),
-            "the paths around places came back in another number than asked for: not used"
-        );
-        facts.unreadable.push(mallet_core::facts::UnreadableFile {
-            path: mallet_core::GamePath::new("navmeshes"),
-            reason: "the paths around some places could not be matched to what was asked for"
-                .to_owned(),
-        });
-        Vec::new()
+    let read = match matched_readings(readings.len(), read) {
+        Ok(read) => read,
+        Err(unreadable) => {
+            facts.unreadable.push(unreadable);
+            Vec::new()
+        }
     };
     let mut read = read.into_iter();
     (facts.navmeshes.near_hidden, facts.navmeshes.destinations) = match hidden_around {
@@ -1490,12 +1482,44 @@ pub(crate) fn read_plugins(facts: &Facts) -> u32 {
     )
 }
 
+/// The readings of the paths around places, if they came back one per
+/// reading asked, in order; any other number cannot be matched to its place
+/// and is reported as unreadable instead of being used.
+fn matched_readings<T>(
+    asked: usize,
+    read: Vec<T>,
+) -> Result<Vec<T>, mallet_core::facts::UnreadableFile> {
+    if read.len() == asked {
+        return Ok(read);
+    }
+    tracing::error!(
+        asked,
+        answered = read.len(),
+        "the paths around places came back in another number than asked for: not used"
+    );
+    Err(mallet_core::facts::UnreadableFile {
+        path: mallet_core::GamePath::new("navmeshes"),
+        reason: "the paths around some places could not be matched to what was asked for"
+            .to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use mallet_core::GamePath;
     use mallet_core::facts::{ExtenderPlugin, ExtenderPluginStatus, ExtenderReport};
 
-    use super::keep_plugins_there;
+    use super::{keep_plugins_there, matched_readings};
+
+    #[test]
+    fn readings_that_do_not_match_what_was_asked_are_reported_not_used() {
+        assert_eq!(matched_readings(2, vec![1, 2]).ok(), Some(vec![1, 2]));
+        assert_eq!(matched_readings(0, Vec::<u8>::new()).ok(), Some(Vec::new()));
+        for read in [vec![1], vec![1, 2, 3], Vec::new()] {
+            let unreadable = matched_readings(2, read).unwrap_err();
+            assert_eq!(unreadable.path, GamePath::new("navmeshes"));
+        }
+    }
 
     #[test]
     fn a_plugin_spelt_otherwise_on_disk_is_still_in_the_game() {

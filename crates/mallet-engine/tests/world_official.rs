@@ -144,6 +144,7 @@ fn object(cell: Cell, number: u32, owner: &str) -> WorldObject {
             moved: None,
         },
         model: None,
+        model_identity: mallet_engine::world::hash::Hash128::default(),
         bounds: None,
         kind: None,
         passable: true,

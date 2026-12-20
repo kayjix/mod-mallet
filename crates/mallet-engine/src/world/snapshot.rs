@@ -78,6 +78,10 @@ pub struct WorldObject {
     /// The model path of the base, only for an object that stops
     /// characters (the collision is taken from it).
     pub model: Option<String>,
+    /// Which file the model is read from and how it looked (where, size,
+    /// time), as a hash: a mesh replaced under the same name changes it.
+    /// Zero where the reader could not tell.
+    pub model_identity: Hash128,
     /// The box around the base's model, where known.
     pub bounds: Option<Bounds>,
     /// What kind of object the base is.

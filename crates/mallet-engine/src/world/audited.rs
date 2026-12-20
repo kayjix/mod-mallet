@@ -33,7 +33,7 @@ use super::detect::{
 };
 
 /// The detector's version; change it with what it returns.
-const VERSION: &str = "audit-6";
+const VERSION: &str = "audit-7";
 
 /// See the module.
 #[derive(Debug, Default, Clone)]

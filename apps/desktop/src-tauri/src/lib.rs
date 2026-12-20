@@ -964,6 +964,21 @@ fn object_anchors(
     ))
 }
 
+/// As `object_anchors`, and says why when the ties are not known: which
+/// plugins could not be read.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn object_anchors_answer(
+    world_or_cell: String,
+    objects: Vec<ObjectRef>,
+) -> Result<mallet_core::anchors::AnchorsAnswer, String> {
+    Ok(mallet_engine::object_anchors_answer(
+        &settings()?.scan_options(),
+        &world_or_cell,
+        &objects,
+    ))
+}
+
 /// What repairing the paths over objects about to be hidden does (ADR
 /// 0058): the triangles taken out and those laid instead, as for
 /// `hidden_walkways`.
@@ -1656,6 +1671,7 @@ pub fn run() -> tauri::Result<()> {
             search_files,
             model_places,
             object_anchors,
+            object_anchors_answer,
             hidden_walkways,
             walkway_reach,
             door_reach,
