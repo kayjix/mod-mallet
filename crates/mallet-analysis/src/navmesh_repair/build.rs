@@ -12,16 +12,13 @@ use std::collections::{BTreeSet, VecDeque};
 
 use crate::stable::HashMap;
 
+use super::limits::WALKABLE_PART;
 use super::{PathsRepair, centroid, on_a_path, upward};
 use mallet_core::facts::navmeshes::NavmeshShape;
 
 use crate::contact::Point;
 use crate::geometry::mesh_vertex as vertex;
 use crate::walkways::{HEADROOM, RAISED, Surface};
-
-/// The least share of a model part's slope that points up for characters
-/// to walk on it: about 45 degrees.
-pub(crate) const WALKABLE: f64 = 0.7;
 
 /// The most two neighbouring columns may differ in height and still join:
 /// a step or a stair, in game units.
@@ -47,9 +44,7 @@ pub struct Built {
     /// The meshes as they change: triangles taken out and laid, as for a
     /// repair over hidden objects.
     pub repair: PathsRepair,
-    /// How many columns of the heightfield characters could stand in (0: the
-    /// generator has no columns to count).
-    pub columns: usize,
+
     /// Whether the place was too large to look at, or a stretch of its ground
     /// could not be made into triangles: nothing was changed.
     pub too_large: bool,
@@ -112,7 +107,7 @@ fn triangle_corners(shape: &NavmeshShape, number: u32) -> Option<[Point; 3]> {
 /// Whether a part of a model is flat enough to walk on, whichever way its
 /// corners run: models do not all turn their faces outwards.
 fn flat(part: &[Point; 3]) -> bool {
-    upward(*part).abs() >= WALKABLE
+    upward(*part).abs() >= WALKABLE_PART
 }
 
 /// Whether one of `parts` stands in the way of a character standing at

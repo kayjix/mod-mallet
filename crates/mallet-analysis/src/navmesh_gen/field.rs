@@ -12,9 +12,10 @@
 //! at a time, so that no region and no triangle reaches over the border
 //! of a cell.
 
-use super::Settings;
 use super::raster::Heightfield;
 use super::wooded;
+use super::{SKY, Settings};
+use crate::forest::{join, root};
 
 mod connect;
 #[cfg(test)]
@@ -23,8 +24,11 @@ mod reference;
 /// The four sides of a column: west, north, east, south.
 pub(crate) const DIRECTIONS: [(i64, i64); 4] = [(-1, 0), (0, 1), (1, 0), (0, -1)];
 
-/// Ceiling of the highest floor of a column: nothing hangs over it.
-const SKY: i32 = i32::MAX / 4;
+/// How many columns around the column of a door or marker a floor may stand
+/// in and still be the one the seed stands on: three each way, a window of
+/// seven by seven columns (56 game units at columns of 8). A door is placed
+/// at its frame, a column or two beside the first floor erosion leaves.
+pub(crate) const SEED_WINDOW: i64 = 3;
 
 /// One floor of a column.
 #[allow(clippy::struct_field_names)]
@@ -455,10 +459,7 @@ impl Floors {
             };
             for beyond in floor.links.iter().flatten() {
                 if let Some(other) = self.region_of(*beyond) {
-                    let (a, b) = (find(&mut group, own), find(&mut group, other));
-                    if let Some(slot) = group.get_mut(a) {
-                        *slot = b;
-                    }
+                    join(&mut group, own, other);
                 }
             }
         }
@@ -468,7 +469,7 @@ impl Floors {
             let own = self
                 .region_of_floor(floor)
                 .filter(|_| floor.alive)
-                .map(|region| find(&mut group, region));
+                .map(|region| root(&mut group, region));
             label.push([own, None]);
         }
         // Only the floors taken away take labels from their neighbours, each
@@ -669,8 +670,8 @@ impl Floors {
                 continue;
             };
             let unit = field.unit(seed[2]);
-            for dy in -3..=3 {
-                for dx in -3..=3 {
+            for dy in -SEED_WINDOW..=SEED_WINDOW {
+                for dx in -SEED_WINDOW..=SEED_WINDOW {
                     let found: Vec<u32> = self
                         .column(column + dx, row + dy)
                         .iter()
@@ -797,24 +798,9 @@ impl Floors {
     }
 }
 
-/// The group `at` belongs to, in a forest of groups kept as parents.
-fn find(group: &mut [usize], mut at: usize) -> usize {
-    while let Some(&parent) = group.get(at) {
-        if parent == at {
-            break;
-        }
-        let grand = group.get(parent).copied().unwrap_or(parent);
-        if let Some(slot) = group.get_mut(at) {
-            *slot = grand;
-        }
-        at = grand;
-    }
-    at
-}
-
-/// A float rounded up to a whole number.
+/// A float rounded up to a whole number, not below 0.
 #[allow(clippy::cast_possible_truncation)]
-fn whole_up(value: f64) -> i32 {
+pub(crate) fn whole_up(value: f64) -> i32 {
     value.ceil().clamp(0.0, f64::from(i32::MAX / 4)) as i32
 }
 

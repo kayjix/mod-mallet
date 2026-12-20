@@ -684,6 +684,7 @@ fn the_finding_is_a_note_about_a_place() {
     );
     assert_eq!(finding.subject.identity(), "place:Tamriel|42,-23");
     assert_eq!(finding.args["buried"], mallet_core::ArgValue::Number(1));
+    assert_eq!(finding.args["floating"], mallet_core::ArgValue::Number(0));
     assert_eq!(interior_key("RiftenStables"), "cell:RiftenStables");
     // Nothing damaged, no finding; islands alone are not damage.
     let healthy = audit_land(&[one(outside(), [1000, 1000, 0])], &[land(0)]);
@@ -1259,6 +1260,12 @@ fn a_triangle_high_in_the_air_with_nothing_under_it_floats() {
     assert_eq!(audit.meshes[0].floating, vec![0]);
     assert_eq!(audit.floating(), 1);
     assert!(audit.is_damaged());
+    // The note of the place says so: it is not told as nothing buried and
+    // nothing inside.
+    let finding = damaged_paths(&exterior_key("Somewhere", 0, 0), &audit).expect("damaged");
+    assert_eq!(finding.args["floating"], mallet_core::ArgValue::Number(1));
+    assert_eq!(finding.args["buried"], mallet_core::ArgValue::Number(0));
+    assert_eq!(finding.args["inside"], mallet_core::ArgValue::Number(0));
     // Close over the land it does not.
     let low = audit_land(&[one(outside(), [1000, 1000, 250])], &[land(0)]);
     assert_eq!(low.floating(), 0);

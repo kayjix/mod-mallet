@@ -456,7 +456,7 @@ navmeshes-objects-without-paths = A mod placed things where characters walk, wit
     .explanation = The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A mod that builds something should change that net, so that characters walk around its walls and up onto its floors. This mod placed its things without doing so. Characters then try to walk straight through a wall or a rock, stop in front of it, or never step onto a deck or a floor the mod added.
     .remedy = Open the Paths page: it shows each place and where the game's paths run through the mod's things. Look on the mod's page for an update or a patch that adds its paths. Otherwise Mod Mallet can build paths for a place on your click, as an experiment: it cuts the paths around the mod's things and lays new ones around them and onto their floors. Look at the result in the view before you keep it, and watch characters there in the game. Nothing needs doing if characters walk well there.
 
-navmeshes-paths-damaged = Some paths in one place are buried or stuck in things
+navmeshes-paths-damaged = Some paths in one place are buried, stuck in things or in the air
     .headline = Damaged paths in { $place }
     .summary =
         In { $place }, { $buried ->
@@ -465,11 +465,14 @@ navmeshes-paths-damaged = Some paths in one place are buried or stuck in things
         } of the paths lie buried in the ground, { $inside ->
             [one] 1 piece
            *[other] { $inside } pieces
-        } lie inside a solid object, and { $islands ->
+        } lie inside a solid object, { $floating ->
+            [one] 1 piece hangs
+           *[other] { $floating } pieces hang
+        } in the air with nothing under them, and { $islands ->
             [one] 1 small piece is
            *[other] { $islands } small pieces are
         } cut off from the rest. A place is given by worldspace and cell outside, and by its internal name inside.
-    .explanation = The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. When a mod changes the ground or places something big, parts of that net can end up under the ground or inside a rock or a wall. Characters then stop there, or take a long way round. The game's own paths sit a little in the ground in many places, and Mod Mallet leaves those alone. This is a note only: it does not lower your setup's health.
+    .explanation = The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. When a mod changes the ground or places something big, parts of that net can end up under the ground, inside a rock or a wall, or high in the air where nothing is left to stand on. Characters then stop there, or take a long way round. The game's own paths sit a little in the ground in many places, and Mod Mallet leaves those alone. This is a note only: it does not lower your setup's health.
     .remedy = Nothing needs doing if characters walk well there. Mod Mallet only looked; it changes nothing by itself.
 
 meshes-made-for-other-game = Meshes of a mod were made for another game

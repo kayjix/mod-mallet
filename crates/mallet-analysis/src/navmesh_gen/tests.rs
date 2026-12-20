@@ -444,10 +444,6 @@ fn slope_within(mesh: &RegionMesh, degrees: f64) -> bool {
             u[0] * v[1] - u[1] * v[0],
         ];
         let length = normal.iter().map(|part| part * part).sum::<f64>().sqrt();
-        let steep = (normal[2].abs() / length).acos().to_degrees();
-        if steep > degrees {
-            eprintln!("STEEP {steep} at {a:?} {b:?} {c:?}");
-        }
         length < 1e-9 || (normal[2].abs() / length).acos().to_degrees() <= degrees
     })
 }
@@ -1646,8 +1642,9 @@ fn a_generated_place_carries_its_timings() {
         },
     )
     .expect("a floor can be generated");
-    // The stages the generator times are all set between its start and end.
-    assert_eq!(generated.meshes.len().min(1), 1);
+    // The generator made something, and left the stages its callers time
+    // (reading the collision, the links, the whole build) at nothing.
+    assert_ne!(generated.meshes.len(), 0);
     assert_eq!(generated.timings.collision, 0);
     assert_eq!(generated.timings.links, 0);
     assert_eq!(generated.timings.total, 0);

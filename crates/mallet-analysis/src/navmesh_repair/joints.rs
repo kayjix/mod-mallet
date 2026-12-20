@@ -24,8 +24,10 @@ use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
 use mallet_core::facts::objects::Place;
 
 use super::build::Built;
-use super::{MIN_AREA, MIN_UPWARD, upward};
+use super::limits::{LEAST_FILL_DOUBLED, MIN_UPWARD};
+use super::upward;
 use crate::contact::Point;
+use crate::forest::{join, root};
 use crate::tin::orient;
 use crate::walkways::Surface;
 
@@ -48,10 +50,6 @@ const TOUCHING: f64 = 1e-3;
 /// How many triangles are laid at one corner at most.
 const MOST_PER_CORNER: usize = 8;
 
-/// Twice the smallest area, in square game units, of a triangle laid in a
-/// gap.
-const LEAST_AREA: f64 = 128.0 * MIN_AREA;
-
 /// What the joint repair found and did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Joints {
@@ -60,9 +58,10 @@ pub struct Joints {
     pub found: u32,
     /// The triangles laid in the gaps to join them.
     pub triangles: u32,
-    /// Corners that stay joined at the corner only: the floor between is
-    /// not walkable, a solid stands there, or the gap is wider than a
-    /// triangle closes.
+    /// Corners that stay joined at the corner only. The three counts below
+    /// tell why for the usual reasons; a corner left because the triangle
+    /// would be a splinter, turn the other way, lie over another triangle or
+    /// stand on a triangle that cannot be read is in this count only.
     pub left: u32,
     /// Of those left, how many because the floor between is too steep.
     pub steep: u32,
@@ -301,30 +300,12 @@ fn incident(shape: &NavmeshShape, removed: &BTreeSet<u32>) -> BTreeMap<Corner, V
     map
 }
 
-/// The root of the group `at` belongs to.
-fn find(parent: &[usize], mut at: usize) -> usize {
-    while let Some(up) = parent.get(at).copied() {
-        if up == at {
-            break;
-        }
-        at = up;
-    }
-    at
-}
 /// The fans of triangles around one corner: triangles that share an edge
 /// that ends there, or are joined by an edge, or both lead on to the same
 /// neighbouring mesh. A triangle whose edge leads to another mesh counts
 /// as joined to every other that leads to it: the way around is not known.
 fn fans(shape: &NavmeshShape, pins: &[Pin]) -> Vec<Vec<Pin>> {
     let mut parent: Vec<usize> = (0..pins.len()).collect();
-    let union = |parent: &mut Vec<usize>, a: usize, b: usize| {
-        let (a, b) = (find(parent, a), find(parent, b));
-        if a != b
-            && let Some(slot) = parent.get_mut(a)
-        {
-            *slot = b;
-        }
-    };
     let others = |(number, corner): Pin| -> [Option<Corner>; 2] {
         [
             at(shape, number, corner + 1).map(|(_, place)| place),
@@ -345,13 +326,13 @@ fn fans(shape: &NavmeshShape, pins: &[Pin]) -> Vec<Vec<Pin>> {
                 matches!(edge(shape, other.0, *edge_of), Some(Beyond::Triangle(to)) if *to == pin.0)
             });
             if shared || named {
-                union(&mut parent, i, j);
+                join(&mut parent, i, j);
             }
         }
         for edge_of in [pin.1, (pin.1 + 2) % 3] {
             if let Some(Beyond::Link { navmesh, .. }) = edge(shape, pin.0, edge_of) {
                 match neighbours.get(navmesh) {
-                    Some(first) => union(&mut parent, i, *first),
+                    Some(first) => join(&mut parent, i, *first),
                     None => {
                         neighbours.insert(navmesh, i);
                     }
@@ -361,10 +342,10 @@ fn fans(shape: &NavmeshShape, pins: &[Pin]) -> Vec<Vec<Pin>> {
     }
     let mut groups: Vec<(usize, Vec<Pin>)> = Vec::new();
     for (i, pin) in pins.iter().enumerate() {
-        let root = find(&parent, i);
-        match groups.iter_mut().find(|(each, _)| *each == root) {
+        let own = root(&mut parent, i);
+        match groups.iter_mut().find(|(each, _)| *each == own) {
             Some((_, members)) => members.push(*pin),
-            None => groups.push((root, vec![*pin])),
+            None => groups.push((own, vec![*pin])),
         }
     }
     groups.into_iter().map(|(_, members)| members).collect()
@@ -480,7 +461,7 @@ fn refusal(
     }
     let new = [point(gap.a.1), point(gap.corner.1), point(gap.b.1)];
     let turn = orient(new[0], new[1], new[2]);
-    if turn.abs() < LEAST_AREA {
+    if turn.abs() < LEAST_FILL_DOUBLED {
         return Some("thin");
     }
     for (number, _) in [gap.first, gap.second] {

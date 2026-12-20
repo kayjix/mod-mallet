@@ -86,11 +86,12 @@ const LAND_STEP: f64 = 128.0;
 const MIN_SPACING: f64 = 48.0;
 
 /// The least share of a new triangle's slope that points up: about 60
-/// degrees of slope, steeper than characters walk.
-const MIN_UPWARD: f64 = 0.5;
+/// degrees of slope, steeper than characters walk. The repair's limit.
+const MIN_UPWARD: f64 = crate::navmesh_repair::limits::MIN_UPWARD;
 
-/// New triangles smaller than this, in square game units, are not laid.
-const MIN_AREA: f64 = 1.0;
+/// New triangles smaller than this, in square game units, are not laid. The
+/// repair's limit.
+const MIN_AREA: f64 = crate::navmesh_repair::limits::MIN_AREA;
 
 /// How far two triangles may reach into each other, in game units, and
 /// still count as side by side: corners are whole units.

@@ -30,6 +30,7 @@ pub mod duels;
 pub mod extender;
 pub mod faces;
 pub mod foreign_meshes;
+mod forest;
 pub mod game_rewrite;
 pub mod generated;
 mod geometry;

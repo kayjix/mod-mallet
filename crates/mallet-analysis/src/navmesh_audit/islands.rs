@@ -12,6 +12,7 @@
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
 
 use crate::contact::Point;
+use crate::forest::{join, root};
 use crate::geometry::{mesh_corners, triangle_middle};
 
 use super::protect::{Anchor, distance_to};
@@ -76,8 +77,8 @@ pub(super) fn islands_of(
     let mut pieces: std::collections::BTreeMap<usize, (Vec<u32>, bool)> =
         std::collections::BTreeMap::new();
     for (number, flag) in (0u32..).zip(&attached) {
-        let root = find(&mut parent, usize::try_from(number).unwrap_or(0));
-        let piece = pieces.entry(root).or_default();
+        let own = root(&mut parent, usize::try_from(number).unwrap_or(0));
+        let piece = pieces.entry(own).or_default();
         piece.0.push(number);
         piece.1 |= *flag;
     }
@@ -125,30 +126,4 @@ fn middle_of(points: &[Point]) -> [f64; 2] {
         points.iter().map(|p| p[0]).sum::<f64>() / count,
         points.iter().map(|p| p[1]).sum::<f64>() / count,
     ]
-}
-
-/// The root of `at` in the forest `parent`, flattening the way.
-fn find(parent: &mut [usize], mut at: usize) -> usize {
-    loop {
-        let Some(up) = parent.get(at).copied() else {
-            return at;
-        };
-        if up == at {
-            return at;
-        }
-        let grand = parent.get(up).copied().unwrap_or(up);
-        if let Some(slot) = parent.get_mut(at) {
-            *slot = grand;
-        }
-        at = grand;
-    }
-}
-
-fn join(parent: &mut [usize], first: usize, second: usize) {
-    let (a, b) = (find(parent, first), find(parent, second));
-    if a != b
-        && let Some(slot) = parent.get_mut(a)
-    {
-        *slot = b;
-    }
 }

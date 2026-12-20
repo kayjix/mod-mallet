@@ -118,6 +118,13 @@
           "format": "uint32",
           "default": 0,
           "minimum": 0
+        },
+        "unproved": {
+          "description": "How many are left alone because it could not be proved that the paths\nlose no place: the mesh was not among the paths the proof was made\non. Not judged, and not the same as needed.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
         }
       },
       "required": [

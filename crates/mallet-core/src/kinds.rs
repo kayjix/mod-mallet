@@ -480,7 +480,8 @@ pub const NAVMESHES_OBJECTS_WITHOUT_PATHS: KindInfo = KindInfo {
 };
 
 /// The paths of one place are damaged: some triangles lie buried in the
-/// ground or inside a solid object. Mod Mallet's own audit of the paths
+/// ground, inside a solid object or in the air with nothing under them.
+/// Mod Mallet's own audit of the paths
 /// (not the game's) finds them; it never counts against the health of a
 /// setup (the findings are notes). The subject is the place, never a form
 /// id.
@@ -488,7 +489,7 @@ pub const NAVMESHES_PATHS_DAMAGED: KindInfo = KindInfo {
     id: "navmeshes.paths-damaged",
     severity: Severity::Info,
     confidence: Confidence::Likely,
-    args: &["place", "buried", "inside", "islands"],
+    args: &["place", "buried", "inside", "floating", "islands"],
 };
 
 /// The recent crash reports, summed up.

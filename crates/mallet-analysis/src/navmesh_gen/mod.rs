@@ -32,6 +32,23 @@ pub(crate) mod wooded;
 
 pub(crate) use triangulate::{RegionMesh, Side};
 
+/// The ceiling over the highest floor of a column, in units of height:
+/// nothing hangs over it.
+pub(crate) const SKY: i32 = i32::MAX / 4;
+
+/// How far from a door, seen from above in game units, a triangle may lie to
+/// be its door triangle. The generator keeps ground that near a door
+/// (`field::connect`) and the callers give the door the nearest triangle
+/// within it (`navmesh_repair::generate`), so the two must be one number;
+/// they were two constants of the same value before. Set with the generator
+/// of ADR 0119 and not swept against the benchmark.
+pub(crate) const DOOR_REACH: f64 = 160.0;
+
+/// How far above or below a door, in game units, the middle of its door
+/// triangle may lie: more than a character's height (128), less than a
+/// storey. Shared as [`DOOR_REACH`] is, and as little measured.
+pub(crate) const DOOR_HEIGHT: f64 = 140.0;
+
 /// A triangle of the solid world, in game units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Tri {
@@ -103,8 +120,13 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    /// The humanoids of Skyrim: about 128 units tall, 25 wide in half, a
-    /// step of 44 units.
+    /// The humanoids of Skyrim: about 128 units tall, 24 wide in half, a
+    /// step of 44 units. The numbers were tried against the benchmark of the
+    /// reference places (the feature book of the paths has the sweeps): a
+    /// slope of 44 degrees for models and 36 for the land, a radius of 24,
+    /// outlines simplified to 32 units, a wood from a tenth of obstacles.
+    /// The slope limits the repair uses beside these two are in
+    /// [`crate::navmesh_repair::limits`].
     pub(crate) fn skyrim(cell: f64) -> Self {
         Self {
             cell,

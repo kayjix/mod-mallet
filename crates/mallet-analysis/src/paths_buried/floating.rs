@@ -303,9 +303,10 @@ fn sorted_corners(shape: &NavmeshShape, triangle: [u32; 3]) -> Option<[[i32; 3];
 /// That holds for the triangles only a link keeps too ([`Buried::pending`]):
 /// one of the sea floor no longer waits for its far side, so
 /// [`super::parts::dead_parts`] cannot free it, and what leads onto it across
-/// a border stays with it. The guard is therefore asked last, after
-/// everything that fills the two lists. Returns how many triangles were taken
-/// out of them.
+/// a border stays with it. It is then left alone for swimming, not for its
+/// link, and is told so: the link was only why it waited. The guard is
+/// therefore asked last, after everything that fills the two lists. Returns
+/// how many triangles were taken out of them.
 pub fn swim_guard(near: &NearHidden, mesh: usize, found: &mut Buried) -> usize {
     let Some(shape) = near.navmeshes.get(mesh).filter(|shape| shape.used) else {
         return 0;
@@ -326,13 +327,19 @@ pub fn swim_guard(near: &NearHidden, mesh: usize, found: &mut Buried) -> usize {
         }
     }
     found.candidates = kept;
-    // A triangle only a link keeps is among the protected ones already, with
-    // the link as its reason: it only stops waiting to be freed.
-    let waiting = found.pending.len();
-    found
-        .pending
-        .retain(|number| !swims(&ground, worldspace, shape, *number));
-    taken + waiting.saturating_sub(found.pending.len())
+    // A triangle only a link keeps is among the protected ones already: it
+    // stops waiting to be freed, and its reason is the water from now on (a
+    // link is all that was told of it, since nothing else keeps it).
+    let (swimming, waiting): (Vec<u32>, Vec<u32>) = std::mem::take(&mut found.pending)
+        .into_iter()
+        .partition(|number| swims(&ground, worldspace, shape, *number));
+    found.pending = waiting;
+    for (number, reason) in &mut found.refused {
+        if matches!(reason, Reason::Linked | Reason::LinkedTo) && swimming.contains(number) {
+            *reason = Reason::Water;
+        }
+    }
+    taken + swimming.len()
 }
 
 /// Whether the triangle `number` of `shape` belongs to a net on the sea
@@ -711,9 +718,18 @@ mod tests {
             assert_eq!(swim_guard(&sea, mesh, found), 2);
             assert!(found.candidates.is_empty());
             assert!(found.pending.is_empty());
-            // Both are still told as left alone, each once.
+            // Both are still told as left alone, each once, and for
+            // swimming: the link was only why they waited.
             assert_eq!(found.protected, 2);
             assert_eq!(found.refused.len(), 2);
+            assert!(
+                found
+                    .refused
+                    .iter()
+                    .all(|(_, reason)| *reason == Reason::Water),
+                "{:?}",
+                found.refused
+            );
         }
         // Nothing of the sea floor is in the final cut.
         assert!(cut_in_the_end(&shapes, &founds).is_empty());

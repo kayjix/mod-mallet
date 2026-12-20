@@ -304,6 +304,11 @@ pub struct BuriedCount {
     pub protected_by: Vec<ProtectedCount>,
     /// How many are left alone because the paths would then lose a place.
     pub needed: u32,
+    /// How many are left alone because it could not be proved that the paths
+    /// lose no place: the mesh was not among the paths the proof was made
+    /// on. Not judged, and not the same as needed.
+    #[serde(default)]
+    pub unproved: u32,
     /// How many are dissolved.
     pub dissolved: u32,
     /// How many lie under the land and were not judged: what stands near

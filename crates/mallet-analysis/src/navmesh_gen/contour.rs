@@ -9,7 +9,7 @@
 //! shared border and can be linked there.
 
 use super::Settings;
-use super::field::{DIRECTIONS, Floors};
+use super::field::{DIRECTIONS, Floors, whole_up};
 use super::raster::Heightfield;
 
 /// Corners kept along the border of two cells: one every this many
@@ -48,9 +48,9 @@ pub(crate) fn outlines(
 ) -> Vec<Vec<Vec<Corner>>> {
     let mut visited = vec![0u8; floors.all.len()];
     let mut loops: Vec<Vec<Vec<Corner>>> = vec![Vec::new(); floors.regions.len()];
-    let agent = whole(settings.agent_height / settings.height);
-    let climb = whole(settings.climb / settings.height);
-    let reach = i64::from(whole(settings.agent_radius / settings.cell)) + 2;
+    let agent = whole_up(settings.agent_height / settings.height);
+    let climb = whole_up(settings.climb / settings.height);
+    let reach = i64::from(whole_up(settings.agent_radius / settings.cell)) + 2;
     let offset = field.column_origin().iter().sum::<i64>();
     for number in 0..floors.all.len() {
         let Ok(start) = u32::try_from(number) else {
@@ -411,9 +411,4 @@ fn distance_to_segment(a: (i64, i64), b: (i64, i64), point: (i64, i64)) -> f64 {
         (((px - ax) * dx + (py - ay) * dy) / length).clamp(0.0, 1.0)
     };
     (px - (ax + dx * share)).hypot(py - (ay + dy * share))
-}
-
-#[allow(clippy::cast_possible_truncation)]
-fn whole(value: f64) -> i32 {
-    value.ceil().clamp(0.0, f64::from(i32::MAX / 4)) as i32
 }

@@ -187,6 +187,12 @@ export interface BuriedCount {
    * them could not all be read, so nothing of them is cut for a guess.
    */
   uncertain?: number;
+  /**
+   * How many are left alone because it could not be proved that the paths
+   * lose no place: the mesh was not among the paths the proof was made
+   * on. Not judged, and not the same as needed.
+   */
+  unproved?: number;
 }
 /**
  * How many triangles are left alone for one reason.

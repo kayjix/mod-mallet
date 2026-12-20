@@ -3,7 +3,8 @@
 //! input must give the same links, regions and floors taken away.
 
 use super::connect::Joining;
-use super::{DIRECTIONS, Floor, Floors, Region, SKY, cell_number, find, to_f64, whole_up, wooded};
+use super::{DIRECTIONS, Floor, Floors, Region, SKY, cell_number, to_f64, whole_up, wooded};
+use crate::forest::root as find;
 use crate::navmesh_gen::Settings;
 use crate::navmesh_gen::raster::Heightfield;
 

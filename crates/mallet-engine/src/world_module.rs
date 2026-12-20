@@ -623,8 +623,11 @@ fn place_of(
     let buried = sum(|count| count.buried);
     // What hangs in the air is judged like what lies buried.
     let damaged = buried.saturating_add(floating);
-    // Under the land, but what stands near them could not all be read: not judged.
-    let not_judged = not_judged.saturating_add(sum(|count| count.uncertain));
+    // Under the land, but what stands near them could not all be read, or
+    // the proof that a cut costs no place could not be made: not judged.
+    let not_judged = not_judged
+        .saturating_add(sum(|count| count.uncertain))
+        .saturating_add(sum(|count| count.unproved));
     let dissolved = sum(|count| count.dissolved);
     let left = sum(|count| count.carried.saturating_add(count.protected));
     let needed = sum(|count| count.needed);
@@ -953,6 +956,34 @@ mod tests {
         assert_eq!(place.not_judged, 6);
         assert_eq!(place.group, WorldGroup::NotJudged);
     }
+
+    #[test]
+    fn triangles_whose_cut_could_not_be_proved_are_not_judged_and_not_needed() {
+        // The proof that a cut costs no place could not be made: that is
+        // told as not judged, never as "the paths need them".
+        let buried = BuriedCount {
+            navmesh: "a".to_owned(),
+            triangles: 100,
+            buried: 6,
+            unproved: 6,
+            ..BuriedCount::default()
+        };
+        let place = place_of(&here(), "x".to_owned(), 0, 0, &check_with(buried, false)).unwrap();
+        assert_eq!(place.not_judged, 6);
+        assert_eq!(place.group, WorldGroup::NotJudged);
+        // Needed ones make the place one that cannot be repaired.
+        let needed = BuriedCount {
+            navmesh: "a".to_owned(),
+            triangles: 100,
+            buried: 6,
+            needed: 6,
+            ..BuriedCount::default()
+        };
+        let place = place_of(&here(), "x".to_owned(), 0, 0, &check_with(needed, false)).unwrap();
+        assert_eq!(place.not_judged, 0);
+        assert_eq!(place.group, WorldGroup::Unrepairable);
+    }
+
     #[test]
     fn a_place_with_nothing_to_tell_is_not_listed() {
         let buried = BuriedCount {
