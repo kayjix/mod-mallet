@@ -6,6 +6,36 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-20
+
+From the hand test of 0.24.0: passages decide every spot again, objects
+hidden by hand count at once, the screen no longer jumps when pointing at
+a choice, the object card is tidy, and Mal no longer counts paths already
+laid anew. Nothing of what Mod Mallet writes has been tried in the game
+yet.
+
+### Fixed
+
+- Keeping one side of a passage decides every spot of it; the parts the
+  game relies on stay and are listed, and the list, the head and the view
+  agree (Western Watchtower, Honningbrew Meadery).
+- A spot whose parts of one side are all hidden, by any means, reads as
+  decided at once; plugin names are compared without regard to case.
+- Pointing at a choice shows its note over the view instead of in a new
+  line that pushed the view down.
+- A game object a mod changed can be hidden from its card in Map
+  collisions, with the usual warnings; while the game's ties are unknown the
+  button waits.
+- The object card has its close button in its head, one status line, the
+  actions in one row and the warnings as small chips.
+- Mal, the Paths badge and the overview leave out places laid anew in the
+  patch.
+
+### Changed
+
+- The rules a passage and a spot keep are written in the book (R1 to R5)
+  and tested by name. Taking every suggestion follows them too.
+
 ## [0.26.0] - 2026-12-20
 
 Plan 3, wave 5 (engine part): the rest of what the second check found
@@ -1287,7 +1317,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/kayjix/mod-mallet/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/kayjix/mod-mallet/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/kayjix/mod-mallet/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/kayjix/mod-mallet/compare/v0.23.0...v0.24.0
