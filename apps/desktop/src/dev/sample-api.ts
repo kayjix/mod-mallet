@@ -3186,6 +3186,8 @@ const SAMPLE_MODELS: Record<string, [number, number, number]> = {
   "sample\\bench.nif": [40, 12, 12],
   "sample\\signpost.nif": [4, 4, 50],
   "sample\\pole.nif": [3, 3, 110],
+  "sample\\woodbridge01.nif": [90, 20, 5],
+  "sample\\bridge01.nif": [90, 20, 8],
 };
 
 /**
@@ -3272,6 +3274,42 @@ function sampleArea(world: string, cx: number, cy: number, radius: number): Area
       },
     });
     place("Patch Hub.esp", 0xb24, "sample\\book.nif", [cx + 20, cy, ground + 68], 0, "Book");
+    // A bridge of the game that a mod swapped for a wooden one, with two
+    // pillars of Old Town standing on it (E2: the card of a swapped object).
+    objects.push({
+      id: { plugin: "Skyrim.esm", localId: 0x3afae },
+      plugin: "Old Town.esp",
+      model: "sample\\woodbridge01.nif",
+      name: "OldTownWoodBridge01",
+      position: [cx, cy + 260, ground + 8],
+      rotation: [0, 0, 0],
+      scale: 1,
+      game: {
+        plugin: "Skyrim.esm",
+        swapped: true,
+        moved: false,
+        model: "sample\\bridge01.nif",
+        position: [cx, cy + 260, ground + 8],
+        rotation: [0, 0, 0],
+        scale: 1,
+      },
+    });
+    place(
+      "Old Town.esp",
+      0xb25,
+      "sample\\pillar.nif",
+      [cx - 50, cy + 260, ground + 44],
+      0,
+      "Pillar",
+    );
+    place(
+      "Old Town.esp",
+      0xb26,
+      "sample\\pillar.nif",
+      [cx + 50, cy + 260, ground + 44],
+      0,
+      "Pillar",
+    );
     return { world, centre: [cx, cy], radius, objects };
   }
   // The docks of the sample's duplicates: Old Town and Water Mod place the same.

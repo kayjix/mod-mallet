@@ -15,6 +15,7 @@ import { useObjectReasonTexts } from "./object-reason-texts";
 import { matchKey } from "./patch";
 import type { PlaceRef } from "./place-file";
 import { placeFileTexts } from "./place-file-texts";
+import { modOfPlugin } from "./restore-card";
 import { useRestoreTexts } from "./restore-texts";
 import { restoresOf } from "./restores";
 import { ToneIcon } from "./ui/icons";
@@ -158,7 +159,7 @@ export function CardExtras({ restore, children }: { restore: ReactNode; children
 }
 
 /** The model path of an object cut to its file name, for a title. */
-export const modelFile = (model: string) => model.split("/").pop() ?? model;
+export const modelFile = (model: string) => model.split(/[\\/]/).pop() ?? model;
 
 /**
  * The head of an object's card: its name, its number in the plugin as a
@@ -226,7 +227,9 @@ export function ObjectCardHead({
         )}
       </div>
       {takenBack !== null && (
-        <CardLine>{back.versionTakenBack(takenBack.from, takenBack.by)}</CardLine>
+        <CardLine>
+          {back.versionTakenBack(modOfPlugin(takenBack.from), modOfPlugin(takenBack.by))}
+        </CardLine>
       )}
       {open && (
         <div className="card-line-more" id={id}>

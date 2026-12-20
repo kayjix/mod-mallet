@@ -58,3 +58,67 @@
 .restore-object:not([data-open]) > [role="status"] {
   flex: 0 0 100%;
 }
+
+/* The gist first (E2): what comes back, how many are touched, two choices. */
+.restore-gist {
+  margin: 0;
+  font-weight: 600;
+}
+
+.restore-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.restore-count [aria-pressed="true"] {
+  background: var(--accent-soft, var(--border));
+}
+
+.restore-details > div {
+  display: grid;
+  gap: 6px;
+}
+
+.restore-group ul {
+  display: grid;
+  gap: 1px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 22vh;
+  overflow: auto;
+}
+
+.restore-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.restore-entry {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 1px 4px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.restore-entry:hover,
+.restore-entry:focus-visible {
+  background: var(--border);
+}
+
+.restore-entry-name {
+  overflow-wrap: anywhere;
+}

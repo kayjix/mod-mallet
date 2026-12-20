@@ -24,11 +24,11 @@ and can all be changed.
 |---|---|---|---|---|---|
 | `MapView3D.tsx` | Map page's relief, Map collisions outside, Paths page | full | yes | where the page shows paths | yes |
 | `InteriorView.tsx` | Map collisions inside, Paths page | full | yes | where the page shows paths | yes |
-| `CompareStage3D.tsx` | Step by step's three views | wand, picked badge, trees, places, markings, the page's tools, camera | wand and picking (no move mode, no ring) | no | a short one: head, *What is going on here?*, hide or show the pick |
+| `CompareStage3D.tsx` | Step by step's three views | wand, picked badge, trees, places, markings, the page's tools, camera | wand and picking (no move mode, no ring) | no | a short one: head, *Versions of its mesh and textures*, hide or show the pick |
 
 In Step by step's views a click picks like everywhere (Shift and Ctrl add
 or take out, the wand widens the pick) and opens the object's card with
-*What is going on here?*; *Hide* or *Show again* on the card applies to
+*Versions of its mesh and textures*; *Hide* or *Show again* on the card applies to
 the whole pick at once (see [Step by step](step-by-step.md)).
 
 ### The toolbar
@@ -435,7 +435,7 @@ shape and fits at 1280 x 720:
 - *Warnings and facts as compact chips* with a ⓘ each (*The game may miss
   it*, *Part of the game itself*, *Game object, changed by a mod* beside
   the plugin), the longer text under the row once opened.
-- *Details folded*: *What is going on here?* is the last thing on the card.
+- *Details folded*: *Versions of its mesh and textures* is the last thing on the card.
 - *No object is left without a way to hide it by a rule that is not said.*
   Where the card of a part of a collision's spot cannot hide it with its
   side (a game object a mod changed stays when the other mod is chosen; a
@@ -455,19 +455,12 @@ shape and fits at 1280 x 720:
    the area: the last version of the game's own plugins against the one the
    game uses, by the scan's measures).
    Its small button with the game's icon, *Back to the game's
-   version*, opens a panel (`restore-object.tsx`): the wand's three levels
-   above; what it does ("Brings back 1 object as the game had it and hides
-   3 objects JK's Whiterun put on it"); a check that names what would
-   float (objects not picked that stand on what changes, `standingOn`) and
-   what you keep that would stand at least 24 units inside a version brought
-   back (`overlapping`, by the boxes of the models; the game's own objects,
-   rocks and plants left out), each with *Add*; a note that paths stay as
-   they are; *Show the game's version* (the game's models drawn in place,
-   what goes as lit ghosts, the pick held still meanwhile); *Cancel* and
-   *Bring back*. Bringing back takes the game's own version back for every
-   picked object of the game a mod changed (`restore:` decisions, the
-   plugin `GameVersion::plugin` names) and hides the picked mod objects;
-   one *Undo* follows. Once back, the button reads *Use X's version again*.
+   version*, opens a panel (`restore-object.tsx`, the pure parts in
+   `restore-card.ts`) that follows the rules below. Bringing back takes the
+   game's own version back for every picked object of the game a mod changed
+   (`restore:` decisions, the plugin `GameVersion::plugin` names) and hides
+   the picked mod objects; one *Undo* follows. Once back, the button reads
+   *Use X's version again*.
 2. **Why it is as it is** (provenance, see
    [Map collisions](map-collisions.md)): a sign, the reason in a few words,
    the patch where it is not the one edited, and *Go to conflict*. A part
@@ -498,6 +491,56 @@ shape and fits at 1280 x 720:
 A **locate** button wherever parts are named makes exactly those glow in
 the view for 3 seconds, also where hidden, and arrows at the view's edge
 point to them where they are out of sight (`locate.tsx`).
+
+### Rules of the restore panel and the versions on the card (2026-12-20, package E2)
+
+The rules come from how a person looks at the screen. The tests are in
+`restore-card.test.ts` (the pure parts, each named after its rule); the
+rules about a whole passage (what Keep A, Keep B, *Original game* and *Both*
+take along, and that the list, the passage head and the view agree) belong to
+[Map collisions](map-collisions.md).
+
+- **R1, the gist first.** The panel opens with one line in words: what comes
+  back and what goes ("Brings back the game's “bridge 01”; Old Town's “wood
+  bridge 01” goes"), made from the model file names without folders and
+  extension (`gistOf`, `readableModel`); an object that was only moved reads
+  "the way the game had it". Under it one line: how many objects are touched
+  and *Highlight all*, which lights exactly those objects in the view
+  (`locate`). At 1280 x 720 the head, the gist, the count and the choices
+  fit in the card without scrolling.
+- **R2, names a person can read.** No list shows a bare editor id such as
+  `TreeFloraHangingMoss02`: an entry is the model's file name without its
+  path, and its mod (`entryOf`); an object without a model falls back on its
+  own name.
+- **R3, two choices at most, the default first.** *With what stands on it*
+  (wand level 2, the default), then *This object only* (level 1). Neither is
+  pressed where the toolbar set a wider level; the wand's third level stays in
+  the toolbar and Shift and Ctrl clicks still take members in or out
+  (`RESTORE_CHOICES`, `choiceOfLevel`).
+- **R4, details are folded and clickable.** *Details* never opens by itself.
+  Inside, the objects that come back, the mod's objects that are hidden, the
+  ones that would float and the ones you keep standing inside are listed,
+  each entry a button that lights that object in the view. The count is
+  exactly the objects of the first two groups, each once (`touchedEntries`);
+  at most 40 entries of a group are listed, the rest are counted ("and 12
+  more"). The warnings are chips with ⓘ (*N would float*, *N stand inside*)
+  with *Add all*; nothing is explained in a paragraph.
+- **R5, the card does not decide a mesh.** *Versions of its mesh and textures* became
+  *Versions of its mesh and textures*: no *Show this version* and no *Take my
+  choice back*. It lists the versions, marks the one the game uses now and
+  says who decided that: *you* (a remembered choice for the model, or every
+  duel over its files decided), *the load order* (several versions, nothing
+  asked), *still open* (a duel over its files nobody decided) or *the only
+  one* (`versionDecision`). *Decide in Asset collisions* leads to the first
+  open duel over the model (`openCompare`). *Placed by …* and *First placed
+  by …* stay.
+- **R6, every decision can be undone where it was made.** An object brought
+  back shows *Use X's version again* in the card's actions row and the
+  line *Taken back: drawn as …*; right after bringing back, *Undo* undoes the
+  whole panel's change; a hidden object shows *Show it again*. These use
+  the existing `withRestores` and the hide choice, not new functions.
+- **R7, decisions belong where they are made.** Assets are decided in Asset
+  collisions, with links across; the card only points there.
 
 ### Places where characters do something
 
@@ -685,3 +728,4 @@ changed.
 - **2026-12-20** (plan 3 package P13): the height cut's ends keep half a metre apart also with the lower end off, so the upper end does not go to the bottom.
 - 2026-12-20 (P16): the wait for the link to answer after a Vortex restart outlives the page that started it; a failed question of the carried-along moves is asked again up to three times; the things of the area shown are forgotten only by the layer that remembered them; the place file takes the outside moves of a place also where the main world is not known.
 - 2026-12-20 (plan 3 package C2): the card of an object has one shape (head with ✕ at its end, one status line, the actions in one row, warnings as chips with ⓘ, details folded last, no explaining paragraph); a game object a mod changed, picked at a spot of Map collisions, can be hidden on its own (it had no hide button, only a sentence that choosing the other mod leaves it standing). Where the ties of such a part cannot be read, the scan's flag stands in and a part it marks as not hideable stays withheld (not offered). The restore panel keeps its explanations in an ⓘ.
+- 2026-12-20 (plan 3 package E2): the restore panel opens with a gist (what comes back, what goes, in words), the count with *Highlight all*, two choices and folded details with clickable, readable entries; *What is going on here?* became *Versions of its mesh and textures* and no longer decides (it says who decided and leads to Asset collisions). Rules R1 to R7 above.
