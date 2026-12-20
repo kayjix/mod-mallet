@@ -10,14 +10,20 @@ import type { LodMesh } from "./generated/lod-mesh";
 import type { LodTile } from "./generated/lod-tiles";
 import { type Mat4, program, type Vec3 } from "./gl";
 import { type GroundSide, TOP_ONLY, UNDERSIDE_ALPHA, UNDERSIDE_ONLY } from "./ground-sides";
+import type { ViewLayer } from "./incomplete-texts";
+import { holesBuffer, MAX_HOLES } from "./land-cover";
 import { CELL } from "./map-places";
 import type { RealTopsView } from "./real-tops";
 import { texturesToDelete } from "./texture-use";
+import type { ViewGap } from "./view-gaps";
 
 /** How close, in block sizes, the camera has to be for a block to split. */
 const SPLIT = 2.4;
 /** How many blocks are fetched at once. */
 const PARALLEL = 4;
+/** How often a block that failed to load is asked for again, and the pause before, per try. */
+const RETRIES = 3;
+const RETRY_MS = 1500;
 /** How many blocks are kept in graphics memory. */
 const KEPT = 360;
 /** The largest side of a block's own land texture, and of shared ones. */
@@ -68,6 +74,20 @@ uniform bool u_showCells;
 uniform sampler2D u_cells;
 uniform vec4 u_cellsRect;
 uniform vec4 u_fine;
+uniform vec2 u_holes[32];
+uniform int u_holeCount;
+bool inHole(vec2 p) {
+  vec2 cell = floor(p);
+  for (int i = 0; i < 32; i++) {
+    if (i >= u_holeCount) {
+      break;
+    }
+    if (cell == u_holes[i]) {
+      return true;
+    }
+  }
+  return false;
+}
 uniform bool u_hasTops;
 uniform sampler2D u_tops;
 uniform vec4 u_topsRect;
@@ -114,7 +134,7 @@ void main() {
   // Where the game's own ground is drawn up close (ADR 0041), its land
   // stays out of the way; its water stays.
   if (u_land && u_hasTexture && v_xy.x > u_fine.x && v_xy.y > u_fine.y &&
-      v_xy.x < u_fine.z && v_xy.y < u_fine.w) {
+      v_xy.x < u_fine.z && v_xy.y < u_fine.w && !inHole(v_xy)) {
     discard;
   }
   vec4 sampled = u_hasTexture ? texture(u_texture, v_uv) : vec4(u_water, 1.0);
@@ -151,6 +171,8 @@ interface Loaded {
   land: Surface[] | "loading" | "missing";
   objects: Surface[] | "loading" | "missing" | "none";
   used: number;
+  /** The part of the block that failed to load, which is then asked for again. */
+  retry?: ViewLayer;
 }
 
 /** A shared texture: being fetched, there, or not to be had. */
@@ -206,6 +228,8 @@ export interface LodView {
   /** Cells (west, south, east, north edges) where the game's own ground
    * is drawn, so that the land of the blocks is left out there. */
   fineLand?: [number, number, number, number] | null;
+  /** The cells inside `fineLand` the ground has none of: the coarse land stays there. */
+  fineHoles?: readonly [number, number][];
 }
 
 export class LodLayer {
@@ -218,6 +242,8 @@ export class LodLayer {
   private readonly textures = new Map<string, Shared>();
   private readonly queue: { key: string; tile: LodTile; distance: number }[] = [];
   private running = 0;
+  /** How often each block was asked for again after a failure. */
+  private readonly tries = new Map<string, number>();
   private frame = 0;
   private disposed = false;
   /** The blocks drawn last, and a name for that set. */
@@ -235,6 +261,8 @@ export class LodLayer {
     private readonly world: string,
     tiles: LodTile[],
     private readonly changed: () => void,
+    /** Told what could not be loaded, for the view's chip. */
+    private readonly gap: (gap: ViewGap) => void = () => {},
   ) {
     this.program = program(gl, VERTEX, FRAGMENT);
     for (const tile of tiles) {
@@ -377,6 +405,9 @@ export class LodLayer {
     gl.uniform1i(at("u_showCells"), view.showCells ? 1 : 0);
     gl.uniform4f(at("u_cellsRect"), ...view.cellsRect);
     gl.uniform4f(at("u_fine"), ...(view.fineLand ?? [0, 0, 0, 0]));
+    const holes = holesBuffer(view.fineHoles ?? []);
+    gl.uniform2fv(at("u_holes"), holes);
+    gl.uniform1i(at("u_holeCount"), Math.min(view.fineHoles?.length ?? 0, MAX_HOLES));
     const real = view.realObjects;
     gl.uniform1i(at("u_hasTops"), real === null ? 0 : 1);
     const cleared = real?.cleared ?? null;
@@ -487,9 +518,14 @@ export class LodLayer {
         .lodMesh(this.world, level, x, y, false)
         .then((mesh) => {
           entry.land = mesh === null ? "missing" : this.upload(mesh);
+          if (mesh === null) {
+            // The index has the block, the file is not there: said, not a silent hole.
+            this.gap({ kind: "failed", layer: "land" });
+          }
         })
         .catch(() => {
           entry.land = "missing";
+          entry.retry = "land";
         });
       const objects = next.tile.objects
         ? this.api
@@ -499,15 +535,42 @@ export class LodLayer {
             })
             .catch(() => {
               entry.objects = "missing";
+              entry.retry ??= "objects";
             })
         : Promise.resolve();
       Promise.all([land, objects]).finally(() => {
         this.running -= 1;
+        if (entry.retry !== undefined) {
+          this.retryLater(next.key, entry, entry.retry);
+        } else {
+          this.tries.delete(next.key);
+        }
         if (!this.disposed) {
           this.changed();
         }
       });
     }
+  }
+
+  /**
+   * A block that failed to load is asked for again after a pause, a few
+   * times, rather than staying a hole for good; after that the view says so.
+   */
+  private retryLater(name: string, entry: Loaded, layer: ViewLayer) {
+    const tries = (this.tries.get(name) ?? 0) + 1;
+    this.tries.set(name, tries);
+    if (tries > RETRIES) {
+      this.gap({ kind: "failed", layer });
+      return;
+    }
+    setTimeout(() => {
+      if (this.disposed || this.loaded.get(name) !== entry) {
+        return;
+      }
+      this.free(entry);
+      this.loaded.delete(name);
+      this.changed();
+    }, RETRY_MS * tries);
   }
 
   /** Puts a block's surfaces into graphics memory. */
@@ -624,7 +687,10 @@ export class LodLayer {
     const old = [...this.loaded.entries()]
       .filter(
         ([name, entry]) =>
-          !drawn.has(name) && entry.land !== "loading" && entry.objects !== "loading",
+          !drawn.has(name) &&
+          !this.roots.some((root) => key(root.level, root.x, root.y) === name) &&
+          entry.land !== "loading" &&
+          entry.objects !== "loading",
       )
       .sort((a, b) => a[1].used - b[1].used)
       .slice(0, this.loaded.size - KEPT);

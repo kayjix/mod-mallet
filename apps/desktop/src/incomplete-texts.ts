@@ -25,7 +25,8 @@ export interface IncompleteTexts {
 }
 
 /** The parts of a 3D view that can fail on their own. */
-export type ViewLayer = "objects" | "land" | "level" | "paths" | "area";
+export type ViewLayer =
+  "objects" | "land" | "level" | "paths" | "area" | "ground" | "groundTextures";
 
 const SHOWN_NAMES = 8;
 
@@ -57,6 +58,8 @@ const en: IncompleteTexts = {
     level: "the distant view",
     paths: "the paths",
     area: "the places",
+    ground: "the ground of some cells",
+    groundTextures: "some ground textures",
   },
 };
 
@@ -82,6 +85,8 @@ const de: IncompleteTexts = {
     level: "die Fernsicht",
     paths: "die Wege",
     area: "die Orte",
+    ground: "der Boden einiger Zellen",
+    groundTextures: "einige Bodentexturen",
   },
 };
 

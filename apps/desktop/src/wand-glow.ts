@@ -66,3 +66,37 @@ export function paintGlowBox(
   context.stroke();
   context.restore();
 }
+
+/**
+ * What glows for each side of a spot: only the column whose knob was turned
+ * last (`active`, its plugin in lower case), so that the other mod's column,
+ * which shares the one level, never lights up with it.
+ */
+export function glowGroups<T>(
+  sides: readonly { plugin: string }[],
+  objectsOf: (plugin: string) => readonly T[],
+  active: string | null,
+): { at: number; objects: readonly T[] }[] {
+  return sides.map((side, at) => ({
+    at,
+    objects: side.plugin.toLowerCase() === active ? objectsOf(side.plugin.toLowerCase()) : [],
+  }));
+}
+
+/**
+ * The column whose objects glow: the one whose knob was turned last
+ * (`chosen`, its plugin in lower case) while it is still a side of the spot,
+ * else the first side that has objects taken, so that a level left over from
+ * elsewhere never shows a count without an outline. Null when none takes any.
+ */
+export function glowSide(
+  chosen: string | null,
+  sides: readonly { plugin: string }[],
+  countOf: (plugin: string) => number,
+): string | null {
+  const plugins = sides.map((side) => side.plugin.toLowerCase());
+  if (chosen !== null && plugins.includes(chosen)) {
+    return chosen;
+  }
+  return plugins.find((plugin) => countOf(plugin) > 0) ?? null;
+}

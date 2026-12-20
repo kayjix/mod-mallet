@@ -73,7 +73,7 @@ import { Eye } from "./view-tools";
 import { PathIcon, useWalkedState, useWalkTexts, type WalkQuery } from "./walkways";
 import { useLayerArrivals, useWandLevel, useWandTexts, wandLevelSay } from "./wand";
 import { WAND_TOP } from "./wand-chain";
-import { paintGlowBox } from "./wand-glow";
+import { glowGroups, glowSide, paintGlowBox } from "./wand-glow";
 import { objectsWithWand } from "./wand-objects";
 
 /**
@@ -197,6 +197,10 @@ export function Spot(props: SpotProps & SpotFrameProps) {
     [toldLayer],
   );
   const [wandLevel] = useWandLevel();
+  // The column whose knob was turned last: only its objects glow. The level is
+  // one for both columns, but a person who takes one mod's objects looks at that
+  // mod only, so what the other column would take must not light up.
+  const [wandSide, setWandSide] = useState<string | null>(null);
   const arrived = useLayerArrivals(layer, area !== null && wandLevel > 0);
   const [aroundPreview, setAroundPreview] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the wand measures again as models arrive.
@@ -268,6 +272,12 @@ export function Spot(props: SpotProps & SpotFrameProps) {
     }
     return all;
   }, [nearby, letGo]);
+  // The column that glows: the one turned last, else one that takes something.
+  const glowing = glowSide(
+    wandSide,
+    item.sides,
+    (plugin) => around.get(plugin)?.objects.length ?? 0,
+  );
   const previewObjects = aroundPreview === null ? [] : (around.get(aroundPreview)?.objects ?? []);
   // A turn of the wand's knob makes what it takes glow for a moment.
   const wandBefore = useRef(wandLevel);
@@ -277,7 +287,7 @@ export function Spot(props: SpotProps & SpotFrameProps) {
       return;
     }
     wandBefore.current = wandLevel;
-    const lit = [...around.values()].flatMap((found) => found?.objects ?? []);
+    const lit = glowing === null ? [] : (around.get(glowing)?.objects ?? []);
     if (layer !== null && lit.length > 0) {
       layer.pulse(lit);
     }
@@ -290,10 +300,7 @@ export function Spot(props: SpotProps & SpotFrameProps) {
     const byKey = new Map(
       area.objects.map((object) => [objectKey(object.id.plugin, object.id.localId), object]),
     );
-    const groups = item.sides.map((side, at) => ({
-      at,
-      objects: around.get(side.plugin.toLowerCase())?.objects ?? [],
-    }));
+    const groups = glowGroups(item.sides, (plugin) => around.get(plugin)?.objects ?? [], glowing);
     if (groups.every((group) => group.objects.length === 0)) {
       return undefined;
     }
@@ -313,7 +320,7 @@ export function Spot(props: SpotProps & SpotFrameProps) {
         }
       }
     };
-  }, [layer, area, wandLevel, item.sides, around]);
+  }, [layer, area, wandLevel, glowing, item.sides, around]);
   const [first, second] = modSides;
   // The paths characters walk on over the parts a choice here would hide
   // (ADR 0051), asked where the stage reads the place: a city inside its
@@ -569,7 +576,10 @@ export function Spot(props: SpotProps & SpotFrameProps) {
             icon={Minus}
             label={bar.wandLess}
             disabled={wandLevel === 0}
-            onClick={() => setWandLevel(wandLevel - 1)}
+            onClick={() => {
+              setWandSide(plugin);
+              setWandLevel(wandLevel - 1);
+            }}
           />
           <span
             className="spot-wand-level"
@@ -578,14 +588,19 @@ export function Spot(props: SpotProps & SpotFrameProps) {
             <Icon of={WandSparkles} size={14} />
             {wandLevel}
             {taken !== null && wandLevel > 0 && (
-              <span className="spot-wand-count">{objects.length}</span>
+              <span className={`spot-wand-count${plugin === glowing ? "" : " quiet"}`}>
+                {objects.length}
+              </span>
             )}
           </span>
           <IconButton
             icon={Plus}
             label={bar.wandMore}
             disabled={wandLevel >= WAND_TOP}
-            onClick={() => setWandLevel(wandLevel + 1)}
+            onClick={() => {
+              setWandSide(plugin);
+              setWandLevel(wandLevel + 1);
+            }}
           />
           {taken !== null && wandLevel > 0 && (
             <>

@@ -1126,6 +1126,11 @@
   text-align: center;
 }
 
+/* A count whose objects do not glow: the other column's. */
+.spot-wand-count.quiet {
+  opacity: 0.45;
+}
+
 .work-actions .work-progress {
   display: flex;
   flex: 1 1 0;
