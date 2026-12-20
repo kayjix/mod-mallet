@@ -407,11 +407,22 @@ impl<'a> GameVersion<'a> {
     }
 }
 
+/// How far an object of the game whose base a mod swapped must cut into
+/// another mod's part to count, where the game's own model touched that
+/// part too, in game units. A swap to a look-alike (a fixed or finer copy
+/// of the same piece, as the unofficial patch or a mesh mod makes) touches
+/// what was built against the game about as the game's model did; a swap
+/// to another building (Lux Via's wooden bridge under JK's towers, 447
+/// units and more) cuts far deeper. Set from one read of the user's setup:
+/// look-alike swaps touched 17 to 112 units deep, other buildings 153 and
+/// more.
+const SWAPPED_TOUCH: f64 = 128.0;
+
 /// Whether two objects, at least one of them an object of the game that a
-/// mod moved, already touch as the game has them: then the touch is not
-/// the mods' doing. A swapped base never counts as the game's: what was
-/// built against the game's model touches another one now (the rule of
-/// [`caused_by_moving`]).
+/// mod moved or swapped, already touch as the game has them: then the
+/// touch is not the mods' doing. Where a mod swapped the base, what was
+/// built against the game's model meets another one now: that counts as
+/// the swapper's doing once it cuts [`SWAPPED_TOUCH`] deep.
 fn touched_as_placed_by_the_game(
     a: &Solid<'_>,
     b: &Solid<'_>,
@@ -422,15 +433,22 @@ fn touched_as_placed_by_the_game(
     if matches!(
         (&first, &second),
         (GameVersion::AsItStands, GameVersion::AsItStands)
-    ) || matches!(first, GameVersion::Placed(_, _, true))
-        || matches!(second, GameVersion::Placed(_, _, true))
-    {
+    ) {
         return false;
     }
-    let (Some(a), Some(b)) = (first.solid(a), second.solid(b)) else {
+    let swapped = matches!(first, GameVersion::Placed(_, _, true))
+        || matches!(second, GameVersion::Placed(_, _, true));
+    let (Some(game_a), Some(game_b)) = (first.solid(a), second.solid(b)) else {
         return false;
     };
-    mesh_crossing(&a, &b, models).is_some_and(|stretch| stretch >= MIN_TOUCH)
+    let touched =
+        mesh_crossing(&game_a, &game_b, models).is_some_and(|stretch| stretch >= MIN_TOUCH);
+    if !touched || !swapped {
+        return touched;
+    }
+    // The game's model touched too: the swap is the mod's doing only where
+    // its model cuts in deeper than a look-alike would.
+    mesh_crossing(a, b, models).is_none_or(|stretch| stretch < SWAPPED_TOUCH)
 }
 
 /// The points and triangles of `mesh` that [`mesh_crossing`] weighs: its
@@ -2121,14 +2139,11 @@ mod tests {
         // it against the game. Village swaps the house's base for another
         // one (as Lux Via swapped the stone bridge under JK's towers): the
         // touch is with Village's model now, so it is Village's doing.
-        const OTHER_HOUSE: u32 = 0x13;
-        let mut facts = facts_with_models(vec![
+        // The tower reaches 100 units into the house's solid western end.
+        let facts = with_other_house(vec![
             swapped(HOUSE, OTHER_HOUSE, [0, 0, 0]),
             placed("Hamlet.esp", 1, TOWER, [-500, 0, 0], 0),
         ]);
-        let mut other = base(OTHER_HOUSE, "OtherHouse", [-400, -300, 0], [400, 300, 600]);
-        other.model = Some(format!("meshes/{HOUSE}.nif"));
-        facts.objects.bases.push(other);
         let context = Context::new(&facts, &NoModSource);
         let collisions = context.collisions();
         let [spot] = collisions.spots.as_slice() else {
@@ -2141,6 +2156,32 @@ mod tests {
                 .any(|part| part.object.plugin == "Skyrim.esm" && part.plugin == "Village.esp"),
             "{spot:?}"
         );
+    }
+
+    /// A base the game does not use, with the house's model: what a swap to
+    /// a look-alike or to a building of the same size gives.
+    const OTHER_HOUSE: u32 = 0x13;
+
+    /// [`facts_with_models`] with [`OTHER_HOUSE`] among the bases.
+    fn with_other_house(placed: Vec<PlacedObject>) -> Facts {
+        let mut facts = facts_with_models(placed);
+        let mut other = base(OTHER_HOUSE, "OtherHouse", [-400, -300, 0], [400, 300, 600]);
+        other.model = Some(format!("meshes/{HOUSE}.nif"));
+        facts.objects.bases.push(other);
+        facts
+    }
+
+    #[test]
+    fn a_shallow_touch_with_a_look_alike_swap_stays_the_games() {
+        // The tower only grazes a corner of the house (they cross along 70
+        // units), as it grazed the game's house: a swap to a look-alike is no
+        // new clash.
+        let facts = with_other_house(vec![
+            swapped(HOUSE, OTHER_HOUSE, [0, 0, 0]),
+            placed("Hamlet.esp", 1, TOWER, [-530, -470, 560], 0),
+        ]);
+        let context = Context::new(&facts, &NoModSource);
+        assert_eq!(context.collisions().spots, Vec::new());
     }
 
     #[test]
