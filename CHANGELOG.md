@@ -6,6 +6,32 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-20
+
+Plan 3, wave 5 (engine part): the rest of what the second check found
+open in the engine, the readers and the path tools. Nothing of what Mod
+Mallet writes has been tried in the game yet.
+
+### Changed
+
+- A repair between mods whose places could not be compared after writing
+  is left out of the patch instead of written unproven; a place whose paths
+  could not be read is refused as not read, not "nothing to repair".
+- The path tools refuse a door that stands in another place and an empty
+  selection, each with its own reason; a door close by gets its own
+  triangle.
+- Laying paths anew refuses when a moved part has no known shape instead of
+  leaving it out.
+- The ground around a hidden object is followed up to eight cells each way,
+  and a cut-short reach is counted.
+- A Vortex manifest that cannot be read is "unknown", not "no Vortex"; LOOT
+  is ready only when its program is there; the settings file is written
+  safely through a temporary file.
+- The privacy shortener exempts only data that looks like data, so texts
+  under such names are shortened too.
+- Readers check navmesh versions, door triangles and mesh headers more
+  strictly.
+
 ## [0.25.0] - 2026-12-20
 
 Plan 3, wave 5 (desktop part): the open points a second read-only check
@@ -1261,7 +1287,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/kayjix/mod-mallet/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/kayjix/mod-mallet/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/kayjix/mod-mallet/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/kayjix/mod-mallet/compare/v0.22.0...v0.23.0
