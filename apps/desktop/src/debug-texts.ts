@@ -93,8 +93,9 @@ export const debugTexts: Record<Lang, DebugTexts> = {
     },
     copyPackage: "Copy diagnostics",
     copyPackageTip:
-      "Copies the versions, the counts, the last problems and the ends of the logs as one text. Names of people, folders, mods and plugins are replaced by placeholders first. Paste it where you ask for help.",
-    copied: "Copied. Names are taken out; paste it where you ask for help.",
+      "Copies the versions, the counts, the last problems and the ends of the logs as one text. Before that, the user name and folders in paths, plugin, archive and file names, and names in quotes or after mod= are replaced by placeholders. A name written plainly in a sentence can stay: read the text before you send it.",
+    copied:
+      "Copied. Read it once before you send it: a name written plainly in a sentence can stay.",
     copyFailed: "Could not copy. Select the log text and copy it by hand.",
     testLink: "Test the link to Vortex",
     linkWorks: "Vortex answers: the link works.",
@@ -149,8 +150,9 @@ export const debugTexts: Record<Lang, DebugTexts> = {
     },
     copyPackage: "Diagnose kopieren",
     copyPackageTip:
-      "Kopiert die Versionen, die Zahlen, die letzten Probleme und die Enden der Protokolle als einen Text. Namen von Personen, Ordnern, Mods und Plugins werden vorher durch Platzhalter ersetzt. Füge ihn dort ein, wo du um Hilfe bittest.",
-    copied: "Kopiert. Namen sind entfernt; füge den Text dort ein, wo du um Hilfe bittest.",
+      "Kopiert die Versionen, die Zahlen, die letzten Probleme und die Enden der Protokolle als einen Text. Vorher werden der Benutzername und die Ordner in Pfaden, Plugin-, Archiv- und Dateinamen sowie Namen in Anführungszeichen oder nach mod= durch Platzhalter ersetzt. Ein Name, der einfach in einem Satz steht, kann stehen bleiben: Lies den Text, bevor du ihn abschickst.",
+    copied:
+      "Kopiert. Lies den Text einmal durch, bevor du ihn abschickst: Ein Name, der einfach in einem Satz steht, kann stehen bleiben.",
     copyFailed:
       "Das Kopieren hat nicht geklappt. Markiere den Protokolltext und kopiere ihn von Hand.",
     testLink: "Verbindung zu Vortex testen",

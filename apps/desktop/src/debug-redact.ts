@@ -6,8 +6,33 @@
 const PLUGIN_EXTENSIONS = ["esp", "esm", "esl"];
 const ARCHIVE_EXTENSIONS = ["zip", "7z", "rar", "bsa", "ba2"];
 
-/** Files Mod Mallet and its surroundings write themselves: their name says nothing about the user. */
-const OWN_EXTENSIONS = ["log", "json", "sqlite", "txt", "ini", "toml", "dll", "exe"];
+/**
+ * The file names Mod Mallet and the game's own tools write: their name says
+ * nothing about the user. A fixed list, never a guess from the extension,
+ * because a mod's own file (`SomeMod_Config.ini`) ends the same way.
+ */
+const OWN_FILE_NAMES: RegExp[] = [
+  /^mod-mallet(\.previous)?\.log$/,
+  /^extension\.log$/,
+  /^settings\.json$/,
+  /^state\.json$/,
+  /^status\.json$/,
+  /^fingerprints\.json$/,
+  /^cache(-[a-z0-9]+)?\.sqlite(-wal|-shm)?$/,
+  /^plugins\.txt$/,
+  /^loadorder\.txt$/,
+  /^skse64\.log$/,
+];
+
+/** Extensions of files a mod, a tool or the user may have named. */
+const FILE_EXTENSIONS =
+  "ini|txt|json|log|dll|exe|toml|xml|yaml|yml|cfg|sqlite|pex|psc|nif|dds|hkx|swf|wav|xwm|fuz|lip|seq|strings|bat|cmd|lnk";
+
+/** Whether `name` is one of the files Mod Mallet itself writes. */
+function isOwnFileName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return OWN_FILE_NAMES.some((own) => own.test(lower));
+}
 
 /** What a path's last part becomes. */
 function lastPart(part: string): string {
@@ -22,7 +47,7 @@ function lastPart(part: string): string {
   if (ARCHIVE_EXTENSIONS.includes(extension)) {
     return `<archive>.${extension}`;
   }
-  if (OWN_EXTENSIONS.includes(extension) || part.includes("<")) {
+  if (isOwnFileName(part) || part.includes("<")) {
     return part;
   }
   return `<file>.${extension}`;
@@ -69,7 +94,8 @@ function shortenPath(path: string): string {
  * `text` without what names a person or their mods: the user's name in
  * `C:\Users\<name>\` becomes `<user>`, the folders of any path are cut to
  * a drive and the last part, plugins and archives are `<plugin>` and
- * `<archive>`, names in quotes and after `mod=`, `plugin=` and the like
+ * `<archive>`, any other file is `<file>` with its extension (only the
+ * file names Mod Mallet writes itself stay), names in quotes and after `mod=`, `plugin=` and the like
  * become `<name>`. Words of Mod Mallet's own codes (`install-archive`)
  * stay, so that a log can still be read.
  */
@@ -95,6 +121,13 @@ export function redact(text: string): string {
       })
       .replace(new RegExp(`\\b(${NAMED_KEYS})=(?!<)([^\\s,;]+)`, "gi"), (_all, key: string) => {
         return `${key}=<${key.toLowerCase()}>`;
+      })
+      // Other files named in a sentence, except the ones Mod Mallet writes.
+      .replace(new RegExp(`[^\\s"'<>\\\\/]+\\.(?:${FILE_EXTENSIONS})\\b`, "gi"), (all: string) => {
+        if (isOwnFileName(all)) {
+          return all;
+        }
+        return `<file>.${all.slice(all.lastIndexOf(".") + 1).toLowerCase()}`;
       })
       // Plugins and archives named in a sentence.
       .replace(/[^\s"'<>\\/]+\.(esp|esm|esl)\b/gi, (_all, extension: string) => {
