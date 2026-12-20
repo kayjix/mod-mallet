@@ -20,6 +20,7 @@ import type {
   PatchManifest,
   RenderedReport,
 } from "./generated/rendered-report";
+import { CELL } from "./map-places";
 import { objectMovesOf } from "./moves";
 import {
   decisionAt,
@@ -264,9 +265,6 @@ export interface RepairArea {
 
 /** The decision that turns repairing the paths of a place off. */
 export const noRepairKey = (area: RepairArea) => `${NO_REPAIR}${area.key}`;
-
-/** Game units per side of an outside cell. */
-const CELL = 4096;
 
 /**
  * The places where `hidden` objects stand, cell by cell, as the spots of

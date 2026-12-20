@@ -10,6 +10,7 @@ import type { Api } from "./api";
 import { objectKey } from "./area-layer";
 import type { ObjectRef } from "./generated/rendered-report";
 import type { Lang } from "./i18n";
+import { CELL } from "./map-places";
 import "./walkways.css";
 
 export interface WalkTexts {
@@ -90,9 +91,9 @@ export interface WalkQuery {
 
 /**
  * How far apart the points asked from lie, in game units: the engine looks
- * 4096 units around a point, so each object lies well within its square's.
+ * one cell around a point, so each object lies well within its square's.
  */
-const SQUARE = 4096;
+const SQUARE = CELL;
 
 /** What is known of each object, asked once per place and object; a failed asking is not kept. */
 const asked = new Map<string, Promise<number>>();
@@ -251,19 +252,6 @@ export function useWalkedState(
   }, [api, key, place, attempt]);
   const mine = found !== null && found.key === key ? found : null;
   return { walked: mine?.walked ?? null, failed: mine !== null && mine.walked === null, retry };
-}
-
-/**
- * The pieces of path on `objects` by key, for the parts named by `key`;
- * `null` while asking, and where the lookup failed (see {@link useWalkedState}).
- */
-export function useWalkedOn(
-  key: string,
-  place: string | null,
-  centre: [number, number] | null,
-  objects: WalkQuery[],
-): Map<string, number> | null {
-  return useWalkedState(key, place, centre, objects).walked;
 }
 
 /** The outline of the path sign, in a box 24 units wide: a dashed path. */

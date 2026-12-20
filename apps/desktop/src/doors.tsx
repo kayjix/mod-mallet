@@ -5,6 +5,8 @@
 
 import { Crosshair, Eye } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { worldOrCell } from "./map-places";
+import { objectHex, pluginName } from "./plugin-names";
 import { Icon } from "./ui/icon";
 import "./doors.css";
 import { useDecisions, useSession } from "./Actions";
@@ -12,7 +14,7 @@ import { ActionFailure } from "./action-failure";
 import { collisionsBarTexts } from "./collisions-bar-texts";
 import { DecisionBar, type DecisionChoice } from "./decision-bar";
 import { acrossOf, mergeDoors, mergedBy } from "./decisions";
-import { outcomeLines, placeName, sameObject, short } from "./door-head";
+import { outcomeLines, placeName } from "./door-head";
 import { type DoorTexts, doorTexts } from "./door-texts";
 import { GameIcon } from "./game-icon";
 import { isTheGamesOwn } from "./game-plugins";
@@ -27,7 +29,7 @@ import type {
   RepairPlace,
   StackedDoor,
 } from "./generated/rendered-report";
-import { decisionAt, keptBy, matchKey, type PatchChoices, spotKey } from "./patch";
+import { decisionAt, keptBy, matchKey, type PatchChoices, sameObject, spotKey } from "./patch";
 import { ReachNote, useReach } from "./reach";
 import { spotNotesTexts } from "./spot-notes-texts";
 import { Notice, NoticeRow, useNotesInFull } from "./ui/notice";
@@ -107,7 +109,7 @@ export function doorChoices({
   bar: (typeof collisionsBarTexts)["en"];
 }): DecisionChoice[] {
   const modOf = (object: ObjectRef) =>
-    short(
+    pluginName(
       group.doors.find((candidate) => sameObject(candidate.object, object))?.plugin ??
         object.plugin,
     );
@@ -124,7 +126,7 @@ export function doorChoices({
       return [
         {
           id: `door:${door.object.plugin}:${door.object.localId}`,
-          label: bar.keep(same ? `${mod} ${hex(door.object)}` : mod),
+          label: bar.keep(same ? `${mod} ${objectHex(door.object)}` : mod),
           hint: group.apart === true ? d.keepOnly : d.mergeInto,
           pressed: isMerged,
           disabled: itsPlan === undefined,
@@ -197,7 +199,7 @@ export function DoorPanel({
   const shown = (choicesInHead ? hoveredInHead : hovered) ?? Math.max(mergedAt, 0);
   const lines = outcomeLines(d, group);
   const modOf = (object: ObjectRef) =>
-    short(
+    pluginName(
       group.doors.find((candidate) => sameObject(candidate.object, object))?.plugin ??
         object.plugin,
     );
@@ -232,7 +234,7 @@ export function DoorPanel({
         {pair !== null && !choicesInHead && (
           <span className="door-head-buttons">
             <button type="button" className="small quiet" onClick={pair.onOpen}>
-              {d.pairLink(short(pair.first), short(pair.second))}
+              {d.pairLink(pluginName(pair.first), pluginName(pair.second))}
             </button>
           </span>
         )}
@@ -311,7 +313,7 @@ function keptDoor(spot: MapSpot, decided: string | null | undefined): ObjectRef 
 /** The door of the group on the other side that `object` names, by its mod. */
 function doorThere(d: DoorTexts, spot: MapSpot, object: ObjectRef): string {
   const door = spot.doors?.doors.find((candidate) => sameObject(candidate.object, object));
-  return d.doorOf(short(door?.plugin ?? object.plugin));
+  return d.doorOf(pluginName(door?.plugin ?? object.plugin));
 }
 
 /**
@@ -411,7 +413,7 @@ function HiddenTargetNote({ group, kept }: { group: DoorGroup; kept: ObjectRef }
   }
   return (
     <p className="door-apart door-lost">
-      {d.leadsToHidden(`${short(there.plugin)} ${hex(there)}`)}
+      {d.leadsToHidden(`${pluginName(there.plugin)} ${objectHex(there)}`)}
     </p>
   );
 }
@@ -687,8 +689,6 @@ function KeptDoorReach({
 }
 
 /** A record's number in its plugin, as xEdit shows it without the load order's byte. */
-const hex = (object: ObjectRef) => object.localId.toString(16).toUpperCase().padStart(6, "0");
-
 interface DoorCardProps {
   door: StackedDoor;
   /** Whether it is the first door, the one others are measured from. */
@@ -727,8 +727,8 @@ function DoorCard({ door, first, merged, gone, looking, onLook, onLocate, notes 
       data-looking={looking || undefined}
     >
       <div className="door-card-head">
-        <strong title={door.object.plugin}>{short(door.object.plugin)}</strong>
-        <code className="door-id">{hex(door.object)}</code>
+        <strong title={door.object.plugin}>{pluginName(door.object.plugin)}</strong>
+        <code className="door-id">{objectHex(door.object)}</code>
         {door.suggested && (
           <span className="suggested-mark" title={d.suggestedHint}>
             {d.suggested}
@@ -760,7 +760,7 @@ function DoorCard({ door, first, merged, gone, looking, onLook, onLocate, notes 
       </div>
       <div className="aside door-what">
         {door.name}
-        {changedBy && <> · {d.changedBy(short(door.plugin))}</>}
+        {changedBy && <> · {d.changedBy(pluginName(door.plugin))}</>}
         {door.front && <> · {d.front}</>}
         {!first && door.offset > 0 && <> · {d.away(centimetres(door.offset))}</>}
       </div>
@@ -868,7 +868,7 @@ export function doorRelinksOf(choices: PatchChoices, spots: Map<string, MapSpot[
       }
       const kept = spot.doors.doors.find((door) => sameObject(door.object, plan.keep));
       const location = spot.location;
-      const place = location.type === "interior" ? location.cell : location.world;
+      const place = worldOrCell(location);
       const at = kept?.position;
       const centre: [number, number] | null =
         location.type === "interior" || at === undefined ? null : [at[0], at[1]];
@@ -893,7 +893,5 @@ export function keptLabel(
   decided: string | null | undefined,
 ): string | null {
   const kept = (group == null ? null : mergedBy(group, decided)?.keep) ?? keptBy(decided);
-  return kept === null
-    ? null
-    : `${short(kept.plugin)} ${kept.localId.toString(16).toUpperCase().padStart(6, "0")}`;
+  return kept === null ? null : `${pluginName(kept.plugin)} ${objectHex(kept)}`;
 }

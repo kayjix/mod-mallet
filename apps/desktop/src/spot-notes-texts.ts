@@ -29,8 +29,6 @@ export interface SpotNotesTexts {
   doorLost: (count: number) => string;
   /** What the repair of the paths changes, short. */
   repaired: string;
-  /** Moving a part aside instead of hiding it (ADR 0060). */
-  moveInstead: string;
   /** A door's checks, short; the full sentence is the tooltip. */
   leadsBack: string;
   leadsElsewhere: string;
@@ -60,7 +58,6 @@ export const spotNotesTexts: Record<Lang, SpotNotesTexts> = {
     doorChanges: (count) => (count === 1 ? "1 more change" : `${count} more changes`),
     doorLost: (count) => (count === 1 ? "1 way is lost" : `${count} ways are lost`),
     repaired: "Paths repaired",
-    moveInstead: "Or move a part aside",
     leadsBack: "Leads back",
     leadsElsewhere: "Leads elsewhere",
     walkable: "Walked through",
@@ -87,7 +84,6 @@ export const spotNotesTexts: Record<Lang, SpotNotesTexts> = {
     doorChanges: (count) => (count === 1 ? "1 weitere Änderung" : `${count} weitere Änderungen`),
     doorLost: (count) => (count === 1 ? "1 Weg geht verloren" : `${count} Wege gehen verloren`),
     repaired: "Wege repariert",
-    moveInstead: "Oder ein Teil verschieben",
     leadsBack: "Führt zurück",
     leadsElsewhere: "Führt woandershin",
     walkable: "Figuren gehen durch",

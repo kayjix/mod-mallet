@@ -4,6 +4,7 @@
 // stays small and nothing is cut away for good.
 
 import { ClipboardList, X } from "lucide-react";
+import { objectHex } from "./plugin-names";
 import { IconButton } from "./ui/controls";
 import "./object-card.css";
 import { type ReactNode, useId, useState } from "react";
@@ -121,7 +122,7 @@ export function ObjectCardHead({
   const takenBack = restoresOf(decisions.choices).get(matchKey(object.id))?.restore ?? null;
   const [open, setOpen] = useState(false);
   const id = useId();
-  const number = object.id.localId.toString(16).padStart(6, "0").toUpperCase();
+  const number = objectHex(object.id);
   const placedBy = object.id.plugin.toLowerCase() !== object.plugin.toLowerCase();
   return (
     <>

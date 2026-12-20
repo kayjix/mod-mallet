@@ -16,8 +16,10 @@ import type { AreaObject } from "./generated/area-objects";
 import type { DoorPreview } from "./generated/door-preview";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { DoorMerge, ObjectRef } from "./generated/rendered-report";
+import { worldOrCell } from "./map-places";
+import { objectHex } from "./plugin-names";
 import "./doors.css";
-import { matchKey } from "./patch";
+import { matchKey, sameObject } from "./patch";
 import { handNotes } from "./provenance";
 import { SharedValue } from "./shared-value";
 import { useShared } from "./use-shared";
@@ -41,8 +43,6 @@ const leadsSomewhere = (anchors: ObjectAnchors | null | undefined) =>
 /** Whether a quest names the object, so that it must stay. */
 const questDoor = (anchors: ObjectAnchors | undefined) =>
   anchors?.reasons.some((reason) => reason.kind === "quest-alias") === true;
-
-const sameObject = (a: ObjectRef, b: ObjectRef) => matchKey(a) === matchKey(b);
 
 /**
  * On the object card of a door: "Merge with another door…", then, with
@@ -192,7 +192,7 @@ function MergePreview({
   const keep = async (plan: DoorMerge) => {
     const quest = plan.hide.find((door) => questDoor(anchors.get(matchKey(door))));
     if (quest !== undefined) {
-      setRefusedPlan(m.questDoor(`${quest.plugin} ${hex(quest)}`));
+      setRefusedPlan(m.questDoor(`${quest.plugin} ${objectHex(quest)}`));
       return;
     }
     setRefusedPlan(null);
@@ -226,7 +226,7 @@ function MergePreview({
         keptAll={false}
         onMerge={(plan) => void keep(plan)}
         onKeepAll={onDone}
-        place={location.type === "interior" ? location.cell : location.world}
+        place={worldOrCell(location)}
         centre={
           location.type === "interior" || spot.position == null
             ? null
@@ -243,4 +243,3 @@ function MergePreview({
 }
 
 /** A record's number in its plugin, as xEdit shows it without the load order's byte. */
-const hex = (object: ObjectRef) => object.localId.toString(16).toUpperCase().padStart(6, "0");

@@ -14,7 +14,6 @@ import { isGamePlugin, isTheGamesOwn } from "./game-plugins.ts";
 import type {
   MapSpot,
   ObjectRef,
-  Patch,
   PatchPart,
   RenderedFinding,
   RenderedReport,
@@ -233,6 +232,11 @@ export function keyOf(object: ObjectRef): string {
  */
 export function matchKey(object: ObjectRef): string {
   return keyOf(object).toLowerCase();
+}
+
+/** Whether two references name the same placed object. */
+export function sameObject(a: ObjectRef, b: ObjectRef): boolean {
+  return matchKey(a) === matchKey(b);
 }
 
 /**
@@ -541,11 +545,6 @@ export function partsOf(pairs: Pair[], choices: PatchChoices): PatchPart[] {
     .map(([, entry]) => entry.part);
 }
 
-/** The patch the choices make, under its name. */
-export function patchOf(pairs: Pair[], choices: PatchChoices): Patch {
-  return { name: PATCH_NAME, parts: partsOf(pairs, choices) };
-}
-
 /** What the choices hide, by {@link matchKey}, from the spots of the collisions. */
 const hiddenCache = new WeakMap<PatchChoices, Set<string>>();
 
@@ -682,18 +681,6 @@ export function decisionsOf(pairs: Pair[], choices: PatchChoices): PairDecision[
   return decisions.sort((x, y) => x.mods.join(" ").localeCompare(y.mods.join(" ")));
 }
 
-/** The choices without anything decided about one pair of mods. */
-export function undoDecision(choices: PatchChoices, decision: PairDecision): PatchChoices {
-  const next = { ...choices };
-  for (const pair of decision.pairs) {
-    delete next[pair.id];
-    for (const spot of pair.spots) {
-      delete next[spot.key];
-    }
-  }
-  return next;
-}
-
 /** The spots of collisions nothing is decided for yet, and in how many pairs of mods. */
 export function openSpots(pairs: Pair[], choices: PatchChoices): { keys: string[]; pairs: number } {
   const keys: string[] = [];
@@ -777,11 +764,6 @@ export function setPins(
     }
   }
   return next;
-}
-
-/** Only the pins of the choices, to keep them when the decisions are replaced. */
-export function pinsOnly(choices: PatchChoices): PatchChoices {
-  return Object.fromEntries(Object.entries(choices).filter(([key]) => key.startsWith(PIN)));
 }
 
 /**

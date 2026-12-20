@@ -10,7 +10,6 @@ export interface HammerGameTexts {
   how: string;
   promptAngle: string;
   promptPower: string;
-  promptFly: string;
   distance: (metres: number) => string;
   best: (metres: number) => string;
   resultTitle: (metres: number) => string;
@@ -32,7 +31,6 @@ const en: HammerGameTexts = {
   how: "Mal wants to send the grumpy cabbage as far as it will go. Click (or press Space) to lift the mallet and choose the angle, click again at the right moment to swing. The cabbage rolls off the cliff. Red mushrooms bounce it up, ice lets it slide, the friendly mammoth flings it ahead, and bee hives and thorn bushes stop it dead. Esc closes the game.",
   promptAngle: "Click to lift the mallet",
   promptPower: "Click to swing!",
-  promptFly: "",
   distance: (metres) => `${metres.toFixed(1)} m`,
   best: (metres) => `Best ${metres.toFixed(1)} m`,
   resultTitle: (metres) => `${metres.toFixed(1)} metres`,
@@ -52,7 +50,6 @@ const de: HammerGameTexts = {
   how: "Mal will den mürrischen Kohlkopf so weit wie möglich schicken. Klicke (oder drücke die Leertaste), um den Hammer zu heben und den Winkel zu wählen, und klicke im richtigen Moment noch einmal zum Schlag. Der Kohlkopf rollt von der Klippe. Rote Pilze lassen ihn hochspringen, auf Eis rutscht er weit, der freundliche Mammut-Hügel schleudert ihn voran, Bienenstöcke und Dornenbüsche bremsen ihn aus. Mit Esc schließt du das Spiel.",
   promptAngle: "Klicken, um den Hammer zu heben",
   promptPower: "Klicken zum Schlag!",
-  promptFly: "",
   distance: (metres) => `${metres.toFixed(1).replace(".", ",")} m`,
   best: (metres) => `Bestwert ${metres.toFixed(1).replace(".", ",")} m`,
   resultTitle: (metres) => `${metres.toFixed(1).replace(".", ",")} Meter`,

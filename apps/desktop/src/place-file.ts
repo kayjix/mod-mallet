@@ -16,6 +16,7 @@ import type {
   RenderedDuel,
   UnlaidPaths,
 } from "./generated/rendered-report";
+import { CELL } from "./map-places.ts";
 import { type Move, movesOf } from "./moves.ts";
 import {
   decisionAt,
@@ -28,9 +29,6 @@ import {
 import { PATHBUILD } from "./path-builds.ts";
 import { pathFixKey, spellOut } from "./paths-between.ts";
 import { type Restore, restoresOf } from "./restores.ts";
-
-/** Game units in the side of a cell. */
-const CELL = 4096;
 
 /** A place: a cell outside in a worldspace, or an interior cell by its editor ID. */
 export type PlaceRef = MapSpot["location"];

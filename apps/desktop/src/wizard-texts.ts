@@ -20,20 +20,16 @@ export interface WizardTexts {
   back: string;
   chosen: string;
   choose: string;
-  /** Under the cards once Automatic is chosen. */
-  automaticOpened: string;
   /** A pair question's picture. */
   pictureOf: (near: string | null, world: string | null) => string;
   insidePicture: (cell: string) => string;
   noPicture: string;
-  largestPlace: string;
   /** The grade of a mod before its name. */
   gradeOf: (mod: string) => string;
   /** Progress of a batch. */
   takeProgress: (done: number, total: number) => string;
   rulesProgress: (done: number, total: number) => string;
   runProgress: (done: number, total: number) => string;
-  questionsDone: (decided: number, total: number) => string;
 }
 
 const en: WizardTexts = {
@@ -47,19 +43,16 @@ const en: WizardTexts = {
   back: "Back",
   chosen: "Chosen",
   choose: "Choose",
-  automaticOpened: "Read the warning, tick the box, then start.",
   pictureOf: (near, world) =>
     near !== null
       ? `The largest shared place, around ${near}`
       : `The largest shared place, in ${world ?? "the world"}`,
   insidePicture: (cell) => `Inside: ${cell}`,
   noPicture: "No picture of this place",
-  largestPlace: "Largest shared place",
   gradeOf: (mod) => `Trouble report of ${mod}`,
   takeProgress: (done, total) => `Looking at place ${done} of ${total}…`,
   rulesProgress: (done, total) => `Applying rule ${done} of ${total}…`,
   runProgress: (done, total) => `${done} of ${total} steps`,
-  questionsDone: (decided, total) => `${decided} of ${total} questions answered`,
 };
 
 const de: WizardTexts = {
@@ -74,19 +67,16 @@ const de: WizardTexts = {
   back: "Zurück",
   chosen: "Gewählt",
   choose: "Wählen",
-  automaticOpened: "Lies die Warnung, setze den Haken und starte dann.",
   pictureOf: (near, world) =>
     near !== null
       ? `Die größte gemeinsame Stelle, bei ${near}`
       : `Die größte gemeinsame Stelle, in ${world ?? "der Welt"}`,
   insidePicture: (cell) => `Drinnen: ${cell}`,
   noPicture: "Kein Bild von dieser Stelle",
-  largestPlace: "Größte gemeinsame Stelle",
   gradeOf: (mod) => `Ärger-Zeugnis von ${mod}`,
   takeProgress: (done, total) => `Stelle ${done} von ${total} wird angesehen …`,
   rulesProgress: (done, total) => `Regel ${done} von ${total} wird angewendet …`,
   runProgress: (done, total) => `${done} von ${total} Schritten`,
-  questionsDone: (decided, total) => `${decided} von ${total} Fragen beantwortet`,
 };
 
 export const wizardTexts: Record<Lang, WizardTexts> = { en, de };

@@ -30,8 +30,6 @@ export interface PatchPageTexts {
   unknownShort: string;
   oldModShort: string;
   pausedShort: string;
-  /** The proofs of the file written. */
-  proofsLine: string;
 }
 
 const en: PatchPageTexts = {
@@ -65,7 +63,6 @@ const en: PatchPageTexts = {
   unknownShort: "The game has a patch that Mod Mallet does not list yet.",
   oldModShort: "An old Mod Mallet mod is still switched on.",
   pausedShort: "Some decisions wait for mods that are switched off.",
-  proofsLine: "Read back after writing",
 };
 
 const de: PatchPageTexts = {
@@ -98,7 +95,6 @@ const de: PatchPageTexts = {
   unknownShort: "Im Spiel liegt ein Patch, den Mod Mallet noch nicht aufführt.",
   oldModShort: "Eine alte Mod von Mod Mallet ist noch eingeschaltet.",
   pausedShort: "Manche Entscheidungen warten auf Mods, die ausgeschaltet sind.",
-  proofsLine: "Nach dem Schreiben zurückgelesen",
 };
 
 export const patchPageTexts: Record<Lang, PatchPageTexts> = { en, de };

@@ -2,10 +2,9 @@
 // names of interiors to read, and the order of its list. Pure, so that a
 // script can test it without a window.
 
-import type { WorkKind } from "./map-places";
+import { KINDS_WORST_FIRST, type WorkKind } from "./map-places.ts";
 
-/** The kinds of collisions, the worst first. */
-export const KINDS_WORST_FIRST: WorkKind[] = ["duplicate", "door", "overlap", "deep", "touch"];
+export { KINDS_WORST_FIRST };
 
 /**
  * An interior's editor name to read: words apart and numbers set off
@@ -23,9 +22,6 @@ export function readableCell(name: string): string {
     .trim();
   return spaced === "" ? name : spaced;
 }
-
-/** A plugin's name without its extension. */
-export const pluginName = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
 
 /** What the list of interiors orders by. */
 export interface InsideRow {

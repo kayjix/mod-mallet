@@ -40,7 +40,6 @@ export interface PlaceFileTexts {
   brokenWithDoors: (doors: number) => string;
   brokenPath: string;
   worksPath: string;
-  repairedSafe: string;
   repairSafe: string;
   repairSafeHint: string;
   leave: string;
@@ -117,7 +116,6 @@ const en: PlaceFileTexts = {
         : `Characters lose paths here, ${doors} doors are cut off`,
   brokenPath: "Broken",
   worksPath: "Changed, still works",
-  repairedSafe: "Checked: the repair is safe",
   repairSafe: "Repair",
   repairSafeHint:
     "Mod Mallet read the repaired paths back and found them safe. It is kept in the patch; the game gets it when the patch is written.",
@@ -198,7 +196,6 @@ const de: PlaceFileTexts = {
         : `Figuren verlieren hier Wege, ${doors} Türen sind abgeschnitten`,
   brokenPath: "Kaputt",
   worksPath: "Verändert, geht noch",
-  repairedSafe: "Geprüft: Die Reparatur ist sicher",
   repairSafe: "Reparieren",
   repairSafeHint:
     "Mod Mallet hat die reparierten Wege zurückgelesen und sicher gefunden. Sie bleibt im Patch; ins Spiel kommt sie, wenn der Patch geschrieben ist.",

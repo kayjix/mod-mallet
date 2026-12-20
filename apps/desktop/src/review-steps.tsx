@@ -26,8 +26,10 @@ import {
   type Picked,
   startingFilter,
   type WorkKind,
+  worldOrCell,
 } from "./map-places";
-import { compareInside, KINDS_WORST_FIRST, pluginName, readableCell } from "./map-step";
+import { compareInside, KINDS_WORST_FIRST, readableCell } from "./map-step";
+import { pluginName } from "./plugin-names";
 import { type Cluster, openIn } from "./review-clusters";
 import { MAP_HEIGHTS, mapMost } from "./review-map-size";
 import { useReviewStepTexts } from "./review-step-texts";
@@ -389,7 +391,7 @@ export function MapStep({
         decided: openIn(cluster) === 0,
         mods: [pluginName(cluster.plugins[0]), pluginName(cluster.plugins[1])],
         world: worlds.some((candidate) => candidate.name === named) ? named : null,
-        name: readableCell(location.type === "interior" ? location.cell : location.world),
+        name: readableCell(worldOrCell(location)),
       });
     }
     return found;

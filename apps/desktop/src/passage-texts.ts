@@ -47,7 +47,6 @@ export interface PassageTexts {
   looseParts: (index: number) => string;
   /** The worklist's grouping by passage, in Map collisions. */
   groupBy: string;
-  groupByHint: string;
   /** The eye of a row of parts in a side's column: look without them, look at them again, show them again. */
   partLookWithout: (name: string) => string;
   partLookBack: (name: string) => string;
@@ -64,11 +63,8 @@ export interface PassageTexts {
     secondParts: number,
   ) => string;
   measuring: string;
-  /** Why a passage is decided as a whole, short. */
-  whyShort: string;
   /** Parts a decision of the whole passage left, as the game ties them in. */
   held: (count: number) => string;
-  heldHint: string;
   /** Of the side given up, what stays (named in a list below), and of which mod. */
   stays: (count: number, name: string) => string;
   /** While one version is previewed: what keeping it would leave of the other. */
@@ -139,8 +135,6 @@ const en: PassageTexts = {
   passageOf: (index, total) => `Passage ${index} of ${total}`,
   looseParts: (index) => `Section ${index} · the passage's other parts`,
   groupBy: "Passage",
-  groupByHint:
-    "Where two mods build the same thing twice, each passage is a group of its own: pick its name to decide it as a whole, or a spot in it to decide that one alone. The other spots follow by region.",
   partLookWithout: (name) => `Look at the place without ${name}. Decides nothing.`,
   partLookBack: (name) => `Look at ${name} in the view again`,
   partShow: (name) => `The patch hides ${name}. Show it again.`,
@@ -149,12 +143,10 @@ const en: PassageTexts = {
   section: (index, first, firstParts, second, secondParts) =>
     `Section ${index} · ${first}: ${firstParts} · ${second}: ${secondParts}`,
   measuring: "Measuring the passage…",
-  whyShort: "Why as a whole",
   held: (count) =>
     count === 1
       ? "1 part stays: the game relies on it"
       : `${count} parts stay: the game relies on them`,
-  heldHint: "Pick such a part in the view to see why, and decide it on its own.",
   stays: (count, name) =>
     count === 1
       ? `1 part of ${name} stays, as the game relies on it:`
@@ -239,8 +231,6 @@ const de: PassageTexts = {
   passageOf: (index, total) => `Passage ${index} von ${total}`,
   looseParts: (index) => `Abschnitt ${index} · die übrigen Teile der Passage`,
   groupBy: "Passage",
-  groupByHint:
-    "Wo zwei Mods dasselbe doppelt bauen, ist jede Passage eine eigene Gruppe: Wähl ihren Namen, um sie als Ganzes zu entscheiden, oder eine Stelle darin, um nur diese zu entscheiden. Die übrigen Stellen folgen nach Region.",
   partLookWithout: (name) => `Den Ort ohne ${name} ansehen. Das entscheidet nichts.`,
   partLookBack: (name) => `${name} in der Ansicht wieder zeigen`,
   partShow: (name) => `Der Patch blendet ${name} aus. Wieder einblenden.`,
@@ -249,12 +239,10 @@ const de: PassageTexts = {
   section: (index, first, firstParts, second, secondParts) =>
     `Abschnitt ${index} · ${first}: ${firstParts} · ${second}: ${secondParts}`,
   measuring: "Die Passage wird vermessen…",
-  whyShort: "Warum als Ganzes",
   held: (count) =>
     count === 1
       ? "1 Teil bleibt: Das Spiel stützt sich darauf"
       : `${count} Teile bleiben: Das Spiel stützt sich darauf`,
-  heldHint: "Wähl so ein Teil in der Ansicht, um zu sehen, warum, und entscheide es einzeln.",
   stays: (count, name) =>
     count === 1
       ? `1 Teil von ${name} bleibt, weil sich das Spiel darauf stützt:`

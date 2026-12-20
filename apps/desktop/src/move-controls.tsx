@@ -22,6 +22,7 @@ import { CM_PER_UNIT, type Move, moveOf, movesOf, objectMovesOf, withMoves } fro
 import { useMovesTexts } from "./moves-texts";
 import { AnchorReasons } from "./object-actions";
 import { keyOf, matchKey, type PatchChoices } from "./patch";
+import { objectHex } from "./plugin-names";
 import { SharedValue } from "./shared-value";
 import { Disclosure } from "./ui/disclosure";
 import { CappedList } from "./ui/pager";
@@ -334,18 +335,6 @@ export function MovedNote({ object }: { object: AreaObject }) {
   return own === null ? null : <p className="aside">{m.moved(own.dx, own.dy, own.dz, own.rz)}</p>;
 }
 
-/** Moving, as a block of its own: its buttons and where the object stands moved. */
-export function MoveControls(props: Parameters<typeof MoveButtons>[0]) {
-  return (
-    <div className="move-controls">
-      <span className="relief-object-buttons">
-        <MoveButtons {...props} />
-      </span>
-      <MovedNote object={props.object} />
-    </div>
-  );
-}
-
 /** In a collision's spot panel: which of its parts are moved, and how to move one. */
 export function SpotMoves({ parts }: { parts: SpotPart[] }) {
   const { patchChoices: choices, setPatchChoices } = useSession();
@@ -387,7 +376,6 @@ export function MovesPanel({ inPatch }: { inPatch: { choices: PatchChoices; note
   const everything = session.patchChoices;
   const choices = inPatch.choices;
   const d = doorTexts[lang];
-  const hex = (object: ObjectRef) => object.localId.toString(16).padStart(6, "0").toUpperCase();
   const m = useMovesTexts();
   const moves = movesOf(choices);
   // With the doors that merged doors lead elsewhere (ADR 0067), which the
@@ -423,13 +411,15 @@ export function MovesPanel({ inPatch }: { inPatch: { choices: PatchChoices; note
           render={({ object, offset, turn, teleport }) => (
             <li key={keyOf(object)}>
               <span>
-                {object.plugin} <code>{hex(object)}</code>
+                {object.plugin} <code>{objectHex(object)}</code>
               </span>{" "}
               <span className="aside">
                 {offset.every((value) => value === 0) && turn % 360 === 0
                   ? ""
                   : m.moved(offset[0], offset[1], offset[2], turn)}
-                {teleport ? ` ${d.ledTo(`${teleport.door.plugin} ${hex(teleport.door)}`)}` : ""}
+                {teleport
+                  ? ` ${d.ledTo(`${teleport.door.plugin} ${objectHex(teleport.door)}`)}`
+                  : ""}
               </span>
             </li>
           )}

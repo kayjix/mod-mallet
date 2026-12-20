@@ -30,6 +30,7 @@ import { useMovesTexts } from "./moves-texts";
 import { matchKey, pairsOf } from "./patch";
 import { mergedRelay, pathBuildKey, withPathBuild } from "./path-builds";
 import { type RelayArea, relayBuild, worldOf } from "./paths-relay";
+import { pluginName } from "./plugin-names";
 import { layAfterMove, relayLocation } from "./relay-after.ts";
 import { RelayPaths } from "./relay-paths";
 import { Icon } from "./ui/icon";
@@ -297,9 +298,6 @@ export function MoveApartChoice({ apart }: { apart: MoveApart }) {
   );
 }
 
-/** A plugin's name for people: without its ending. */
-const modName = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
-
 /** What the panel says about the variants the engine found, and how to take one. */
 export function MoveApartPanel({ apart }: { apart: MoveApart }) {
   const a = useApartTexts();
@@ -388,8 +386,8 @@ function Variants({
   return (
     <>
       <p className="aside">
-        {a.summary(modName(group.plugin), group.objects.length, group.ground)}.{" "}
-        {other !== undefined && a.stays(modName(other.plugin))}
+        {a.summary(pluginName(group.plugin), group.objects.length, group.ground)}.{" "}
+        {other !== undefined && a.stays(pluginName(other.plugin))}
       </p>
       <fieldset className="work-apart-variants">
         {proposals.variants.map((each, at) => (

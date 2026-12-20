@@ -27,6 +27,7 @@ import { isGameObject } from "./object-actions";
 import { ObjectCardHead } from "./object-card";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { cellAt } from "./place-file";
+import { pluginName } from "./plugin-names";
 import { usePointerTip } from "./pointer-tip";
 import { noteSegments, watchView } from "./render-stats";
 import { useReviewTexts } from "./review-texts";
@@ -1043,10 +1044,10 @@ export function CompareStage3D({
             key={other.plugin}
             className="small stage3-other"
             aria-pressed={shown === other.plugin}
-            title={r.othersShow(shortName(other.plugin))}
+            title={r.othersShow(pluginName(other.plugin))}
             onClick={() => setShown(shown === other.plugin ? null : other.plugin)}
           >
-            {r.othersCount(shortName(other.plugin), other.keys.length)}
+            {r.othersCount(pluginName(other.plugin), other.keys.length)}
           </button>
         ))}
         <span className="spacer" />
@@ -1069,9 +1070,6 @@ function matrixOf(view: Camera, aspect: number): Mat4 {
     lookAt(eye, view.target, [0, 0, 1]),
   );
 }
-
-/** A plugin's name without its extension. */
-const shortName = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
 
 /** How far around the structures other mods' objects count as being there, in game units (4 m). */
 const AROUND = 280;

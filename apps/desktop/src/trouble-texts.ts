@@ -11,7 +11,6 @@ export interface TroubleTexts {
   column: string;
   filterLabel: string;
   filter: { all: string; trouble: string };
-  sortBy: string;
   grade: Record<ModTrouble["grade"], string>;
   /** Why the mod has its grade, one sentence from the numbers of its report. */
   reason: (trouble: ModTrouble) => string;
@@ -91,7 +90,6 @@ const en: TroubleTexts = {
   column: "Trouble",
   filterLabel: "Trouble",
   filter: { all: "Any", trouble: "Makes trouble" },
-  sortBy: "Trouble",
   grade: { fine: "Fine", minor: "Minor", notable: "Notable", severe: "Severe" },
   reason: (t) => {
     switch (t.reason) {
@@ -175,7 +173,6 @@ const de: TroubleTexts = {
   column: "Ärger",
   filterLabel: "Ärger",
   filter: { all: "Alle", trouble: "Macht Ärger" },
-  sortBy: "Ärger",
   grade: { fine: "In Ordnung", minor: "Gering", notable: "Spürbar", severe: "Schwer" },
   reason: (t) => {
     switch (t.reason) {

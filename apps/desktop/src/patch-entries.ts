@@ -9,6 +9,7 @@ import { mergedBy } from "./decisions";
 import { placeName } from "./doors";
 import type { BookPatch } from "./generated/patch-book";
 import type { MapSpot, ObjectRef, RenderedReport, SpotPart } from "./generated/rendered-report";
+import { worldOrCell } from "./map-places";
 import { CM_PER_UNIT, isMoveKey, movesOf } from "./moves";
 import { goesWithSide, keptBy, matchKey, type Pair, type PatchChoices } from "./patch";
 import { DUEL, NO_REPAIR, pluginsOf } from "./patch-book";
@@ -17,6 +18,7 @@ import type { PatchTexts } from "./patch-texts";
 import { PATHBUILD, readPathBuild } from "./path-builds";
 import { PATHEDIT, readPathEdit } from "./path-edits";
 import { PATHFIX, readPathDecision } from "./paths-between";
+import { objectHex } from "./plugin-names";
 import { REPAIR } from "./repair-paths";
 import { isRestoreKey, restoreOf } from "./restores";
 import { pluginsInKey } from "./switched-off";
@@ -78,7 +80,7 @@ function partsByObject(report: RenderedReport): Map<string, { part: SpotPart; sp
 
 /** An object's name: what it is, or else its number in its plugin. */
 function nameOf(object: ObjectRef, part: SpotPart | undefined, p: PatchTexts): string {
-  return part?.name ?? p.numbered(object.localId.toString(16).padStart(6, "0").toUpperCase());
+  return part?.name ?? p.numbered(objectHex(object));
 }
 
 /** The names of several objects, the first few of them. */
@@ -128,7 +130,7 @@ function spotNear(
   let best: { spot: MapSpot; distance: number } | undefined;
   for (const spot of report.map.spots) {
     const location = spot.location;
-    const here = location.type === "interior" ? location.cell : location.world;
+    const here = worldOrCell(location);
     if (here.toLowerCase() !== place.place.toLowerCase()) {
       continue;
     }

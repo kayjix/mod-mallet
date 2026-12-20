@@ -17,6 +17,7 @@ import { PairReport } from "./PairReport";
 import { passagePlace } from "./passages";
 import { pinsOf } from "./patch";
 import { PinIcon } from "./pins";
+import { pluginName } from "./plugin-names";
 import { type Cluster, decidedOf, openIn } from "./review-clusters";
 import { reportChecked, reportMark, spotPlaceKey } from "./review-report-marks";
 import { useReviewStepTexts } from "./review-step-texts";
@@ -28,9 +29,6 @@ import { Chip, Notice } from "./ui/kit";
 
 /** How many places a list of the report shows before it says how many more. */
 const SHOWN = 8;
-
-/** A plugin's name without its extension. */
-const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
 
 /** One place as the report tells it. */
 interface PlaceLine {
@@ -169,7 +167,8 @@ export function ReportStep({
           : latest,
       null,
     );
-  const pairName = (pair: PairLine) => `${short(pair.plugins[0])} ⟷ ${short(pair.plugins[1])}`;
+  const pairName = (pair: PairLine) =>
+    `${pluginName(pair.plugins[0])} ⟷ ${pluginName(pair.plugins[1])}`;
 
   return (
     <div className="review-report">
@@ -231,7 +230,7 @@ export function ReportStep({
                             .filter((side) => keptBy(side) > 0)
                             .map((side) => (
                               <Chip key={side} tone="ok">
-                                {s.keptAt(short(pair.plugins[side]), keptBy(side))}
+                                {s.keptAt(pluginName(pair.plugins[side]), keptBy(side))}
                               </Chip>
                             ))}
                           {both > 0 && <Chip>{s.bothAt(both)}</Chip>}
@@ -239,7 +238,7 @@ export function ReportStep({
                             .filter((side) => hiddenBy(side) > 0)
                             .map((side) => (
                               <span key={`h${side}`} className="aside">
-                                {s.hiddenParts(short(pair.plugins[side]), hiddenBy(side))}
+                                {s.hiddenParts(pluginName(pair.plugins[side]), hiddenBy(side))}
                               </span>
                             ))}
                         </span>
@@ -269,7 +268,7 @@ export function ReportStep({
                                   ? place.open
                                     ? s.openTitle
                                     : "✓"
-                                  : `✓ ${short(pair.plugins[place.kept])}`}
+                                  : `✓ ${pluginName(pair.plugins[place.kept])}`}
                             </span>
                             <span className="spacer" />
                             <button
@@ -375,7 +374,7 @@ export function ReportStep({
                     ? s.tryBoth(where)
                     : place.kept === null
                       ? where
-                      : s.tryPlace(where, short(pair.plugins[place.kept]))}
+                      : s.tryPlace(where, pluginName(pair.plugins[place.kept]))}
                 </span>
                 <ConsoleCommand command={place.console} />
               </li>

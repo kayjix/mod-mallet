@@ -8,6 +8,7 @@
 import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import { actionTexts } from "./action-texts";
+import { CELL } from "./map-places";
 import { placesToList } from "./model-places";
 import {
   hasRead,
@@ -125,7 +126,7 @@ function ReadSoFar({ models }: { models: string[] }) {
           // The session's api notes the models of what it reads.
           await (place.type === "interior"
             ? api.interiorObjects(place.cell)
-            : api.areaObjects(place.world, (place.x + 0.5) * 4096, (place.y + 0.5) * 4096, 2200));
+            : api.areaObjects(place.world, (place.x + 0.5) * CELL, (place.y + 0.5) * CELL, 2200));
           markRead(place);
         } catch {
           failed.push(placeId(place));

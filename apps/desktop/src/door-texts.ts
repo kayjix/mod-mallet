@@ -73,7 +73,6 @@ export interface DoorTexts {
   /** The doors lead to places apart. */
   apart: string;
   keepOnly: string;
-  keptOnly: string;
   /** Where the kept door leads, and that the door there leads back. */
   outcomeLeadsBack: (place: string) => string;
   /** Where the kept door leads; the door there leads elsewhere. */
@@ -165,7 +164,6 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     apart:
       "These doors lead to different places; the game can't take you to both. Keep both, or keep one with its own way and give up the other's.",
     keepOnly: "Keep only this one",
-    keptOnly: "Kept with its own way; the others are hidden",
     outcomeLeadsBack: (place) => `It leads to ${place} and back.`,
     outcomeLeads: (place) => `It leads to ${place}.`,
     outcomeOpensOnly: "It only opens, like all of them.",
@@ -248,7 +246,6 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     apart:
       "Diese Türen führen an verschiedene Orte; das Spiel kann dich nicht an beide bringen. Behalte beide, oder behalte eine mit ihrem eigenen Weg und gib den der anderen auf.",
     keepOnly: "Nur diese behalten",
-    keptOnly: "Mit ihrem eigenen Weg behalten; die anderen sind ausgeblendet",
     outcomeLeadsBack: (place) => `Sie führt nach ${place} und zurück.`,
     outcomeLeads: (place) => `Sie führt nach ${place}.`,
     outcomeOpensOnly: "Sie geht nur auf, wie alle hier.",

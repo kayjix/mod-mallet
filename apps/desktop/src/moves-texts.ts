@@ -3,10 +3,8 @@
 
 import { useSession } from "./Actions";
 import type { Lang } from "./i18n";
+import { pluginName } from "./plugin-names.ts";
 import type { Compass, GroupMoveSummary } from "./selection";
-
-/** A plugin's name for people: without its ending. */
-const modName = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
 
 const compass: Record<Lang, Record<Compass, string>> = {
   en: {
@@ -69,7 +67,6 @@ export interface MovesTexts {
   }) => string;
   back: string;
   spotMoved: (count: number) => string;
-  spotHint: string;
   /** The patch page. */
   title: string;
   summary: (count: number) => string;
@@ -188,7 +185,6 @@ const en: MovesTexts = {
     count === 1
       ? "1 part is moved a little here instead of hidden."
       : `${count} parts are moved a little here instead of hidden.`,
-  spotHint: "To keep both, pick a part in the view and move it a little to one side.",
   title: "Moved objects",
   summary: (count) => (count === 1 ? "1 object moved a little" : `${count} objects moved a little`),
   putAllBack: "Put all back",
@@ -216,7 +212,7 @@ const en: MovesTexts = {
   groupSummary: (summary) => {
     const objects = summary.count === 1 ? "1 object" : `${summary.count} objects`;
     const mods = summary.byMod
-      .map(({ plugin, count }) => `${count} of ${modName(plugin)}`)
+      .map(({ plugin, count }) => `${count} of ${pluginName(plugin)}`)
       .join(", ");
     const along =
       summary.companions === 0
@@ -317,7 +313,6 @@ const de: MovesTexts = {
     count === 1
       ? "1 Teil ist hier ein Stück verschoben statt ausgeblendet."
       : `${count} Teile sind hier ein Stück verschoben statt ausgeblendet.`,
-  spotHint: "Um beide zu behalten, wähl ein Teil in der Ansicht und rück es ein Stück zur Seite.",
   title: "Verschobene Objekte",
   summary: (count) =>
     count === 1 ? "1 Objekt ein Stück verschoben" : `${count} Objekte ein Stück verschoben`,
@@ -346,7 +341,7 @@ const de: MovesTexts = {
   groupSummary: (summary) => {
     const objects = summary.count === 1 ? "1 Objekt" : `${summary.count} Objekte`;
     const mods = summary.byMod
-      .map(({ plugin, count }) => `${count} von ${modName(plugin)}`)
+      .map(({ plugin, count }) => `${count} von ${pluginName(plugin)}`)
       .join(", ");
     const along =
       summary.companions === 0

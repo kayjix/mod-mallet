@@ -11,6 +11,7 @@ import { movesForWays } from "./carried-moves.ts";
 import type { PathBuild } from "./generated/path-build-check";
 import type { LostPlace, ObjectMove, ObjectRef } from "./generated/rendered-report";
 import type { SpotsReach } from "./generated/spots-reach";
+import { CELL, worldOrCell } from "./map-places.ts";
 import type { PatchChoices } from "./patch.ts";
 import { pathBuildsOf } from "./path-builds.ts";
 
@@ -54,7 +55,7 @@ export function lostAsk(
     return null;
   }
   const interior = location.type === "interior";
-  const place = location.type === "interior" ? location.cell : location.world;
+  const place = worldOrCell(location);
   const xs = lost.map((each) => each.destination.position[0]);
   const ys = lost.map((each) => each.destination.position[1]);
   const centre: [number, number] = [
@@ -77,8 +78,8 @@ export function lostAsk(
       (build.location.type === "exterior"
         ? !interior &&
           build.location.world.toLowerCase() === lower &&
-          Math.abs((build.location.x + 0.5) * 4096 - centre[0]) <= reach + 4096 &&
-          Math.abs((build.location.y + 0.5) * 4096 - centre[1]) <= reach + 4096
+          Math.abs((build.location.x + 0.5) * CELL - centre[0]) <= reach + CELL &&
+          Math.abs((build.location.y + 0.5) * CELL - centre[1]) <= reach + CELL
         : interior && build.location.cell.toLowerCase() === lower),
   );
   return {

@@ -7,14 +7,12 @@ import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { counted, type PatchReport, type PlaceReport, patchReport } from "./pair-report";
+import { pluginName } from "./plugin-names";
 import { type ReportTexts, reportTexts, useReportTexts } from "./report-texts";
 import { managerOf } from "./review-steps";
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import "./review.css";
-
-/** A plugin's name without its extension. */
-const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
 
 /** What is decided at a place, in words. */
 function stateOf(place: PlaceReport, t: ReportTexts): string {
@@ -25,7 +23,7 @@ function stateOf(place: PlaceReport, t: ReportTexts): string {
       : decided.type === "kept"
         ? t.placeKept
         : decided.type === "hidden"
-          ? t.placeHidden(short(decided.plugin))
+          ? t.placeHidden(pluginName(decided.plugin))
           : t.placeMixed;
   return place.exceptions > 0 ? `${state}, ${t.exceptions(place.exceptions)}` : state;
 }
@@ -43,16 +41,16 @@ export function reportText(
     lines.push(t.none);
   }
   for (const pair of data.pairs) {
-    const [a, b] = pair.plugins.map(short);
+    const [a, b] = pair.plugins.map(pluginName);
     lines.push(`== ${a} <-> ${b}`, t.pairLine(pair.places.length, pair.decided, pair.open));
     const counts = [...pair.hiddenCount.entries()].map(([plugin, count]) =>
-      t.hiddenCount(short(plugin), count),
+      t.hiddenCount(pluginName(plugin), count),
     );
     lines.push(counts.length === 0 ? t.nothingHidden : counts.join(" · "));
     for (const place of pair.places) {
       lines.push(`  - ${place.console}: ${stateOf(place, t)}`);
       for (const [plugin, names] of place.hidden) {
-        lines.push(`      ${short(plugin)}: ${counted(names)}`);
+        lines.push(`      ${pluginName(plugin)}: ${counted(names)}`);
       }
       if (place.stays.length > 0) {
         lines.push(`      ${t.stays(place.stays.join(", "))}`);
@@ -63,7 +61,7 @@ export function reportText(
   if (data.elsewhere.size > 0) {
     lines.push(`== ${t.elsewhere}`);
     for (const [plugin, names] of data.elsewhere) {
-      lines.push(`  ${short(plugin)}: ${counted(names)}`);
+      lines.push(`  ${pluginName(plugin)}: ${counted(names)}`);
     }
     lines.push("");
   }
@@ -141,7 +139,7 @@ export function PairReport({
       )}
       {data.pairs.map((pair, index) => {
         const counts = [...pair.hiddenCount.entries()].map(([plugin, count]) =>
-          t.hiddenCount(short(plugin), count),
+          t.hiddenCount(pluginName(plugin), count),
         );
         return (
           <Disclosure
@@ -151,7 +149,8 @@ export function PairReport({
             title={
               <>
                 <strong>
-                  {short(pair.plugins[0])} <Icon of={ArrowLeftRight} /> {short(pair.plugins[1])}
+                  {pluginName(pair.plugins[0])} <Icon of={ArrowLeftRight} />{" "}
+                  {pluginName(pair.plugins[1])}
                 </strong>{" "}
                 <span className="aside">
                   {t.pairLine(pair.places.length, pair.decided, pair.open)} ·{" "}
@@ -168,7 +167,7 @@ export function PairReport({
                   </span>
                   {[...place.hidden.entries()].map(([plugin, names]) => (
                     <span key={plugin} className="aside">
-                      {short(plugin)}: {counted(names)}
+                      {pluginName(plugin)}: {counted(names)}
                     </span>
                   ))}
                   {place.stays.length > 0 && (
@@ -186,7 +185,7 @@ export function PairReport({
             {[...data.elsewhere.entries()].map(([plugin, names]) => (
               <li key={plugin} className="pair-report-place">
                 <span>
-                  {short(plugin)}: {counted(names)}
+                  {pluginName(plugin)}: {counted(names)}
                 </span>
               </li>
             ))}

@@ -8,6 +8,7 @@ import { useCollisionStepTexts } from "./collision-step-texts";
 import { isTheGamesOwn } from "./game-plugins";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { RenderedReport } from "./generated/rendered-report";
+import { worldOrCell } from "./map-places";
 import { matchKey, type PatchChoices } from "./patch";
 import { type Cluster, openIn } from "./review-clusters";
 import { MeasuredPlaces } from "./review-progress";
@@ -125,7 +126,7 @@ export async function takeEverySuggestion(
           ? []
           : await api
               .objectAnchors(
-                location.type === "interior" ? location.cell : location.world,
+                worldOrCell(location),
                 losing.map((part) => part.id),
               )
               .catch(() => null);

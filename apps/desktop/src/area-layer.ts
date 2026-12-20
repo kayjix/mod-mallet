@@ -9,6 +9,7 @@
 
 import { rememberActions } from "./action-places";
 import type { Api } from "./api";
+import { bytesOf } from "./base64.ts";
 import { boxesTouch, occupancy, overlapDepth, type PlacedBox, placedBox } from "./boxes.ts";
 import {
   CARRY_REACH,
@@ -416,15 +417,6 @@ async function picture(url: string): Promise<{ source: TexImageSource; close?: (
     image.src = url;
   });
   return { source: image };
-}
-
-function bytesOf(base64: string): ArrayBuffer {
-  const text = atob(base64);
-  const bytes = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index++) {
-    bytes[index] = text.charCodeAt(index);
-  }
-  return bytes.buffer;
 }
 
 /**

@@ -5,11 +5,9 @@
 import type { MapPassage, RenderedReport } from "./generated/rendered-report";
 import { nearest } from "./map-places";
 import { usePassageTexts } from "./passage-texts";
+import { pluginName } from "./plugin-names";
 import { Notice } from "./ui/kit";
 import "./passages.css";
-
-/** A plugin's name without its extension, to name a side. */
-const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
 
 /** The place a passage is nearest: its interior, or the nearest place of the map's world. */
 export function passagePlace(passage: MapPassage, worlds: RenderedReport["map"]["worlds"]): string {
@@ -48,7 +46,7 @@ export function PassageSummary({
 }) {
   const p = usePassageTexts();
   const title = usePassageTitle();
-  const names = [short(passage.plugins[0]), short(passage.plugins[1])] as const;
+  const names = [pluginName(passage.plugins[0]), pluginName(passage.plugins[1])] as const;
   const percent = (thousandths: number) => Math.round(thousandths / 10);
   const facts = [
     p.sides(names[0], passage.parts[0].length, names[1], passage.parts[1].length),

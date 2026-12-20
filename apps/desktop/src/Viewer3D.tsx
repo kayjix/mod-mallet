@@ -1,5 +1,6 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { useSession } from "./Actions";
+import { base64Of } from "./base64";
 import type { MeshShape, MeshView } from "./generated/mesh-view";
 import { LoadingLine } from "./LoadingMallet";
 import { meshFits } from "./mesh-pool";
@@ -252,15 +253,6 @@ function StagePane({
 }
 
 // ---- a ball for textures ----------------------------------------------------
-
-function base64Of(numbers: Float32Array | Uint32Array): string {
-  const bytes = new Uint8Array(numbers.buffer);
-  let text = "";
-  for (const byte of bytes) {
-    text += String.fromCharCode(byte);
-  }
-  return btoa(text);
-}
 
 /** A ball with the texture wrapped around it twice, like a material preview. */
 function ball(path: string, image: string): MeshView {

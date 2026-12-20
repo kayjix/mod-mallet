@@ -81,16 +81,6 @@ export function placeNameOf(location: PathLocation): string {
     : location.cell;
 }
 
-/**
- * The choice that makes only `steps` of what a check offers, with the
- * fingerprint of the check; null where none of them is offered.
- */
-export function choiceWith(check: WorldCheck, steps: WorldChoice["steps"]): WorldChoice | null {
-  return steps.length === 0
-    ? null
-    : { location: check.location, fingerprint: check.fingerprint, steps };
-}
-
 /** A place of the results with what the run kept of it (null where nothing could be read). */
 export interface AcceptedCheck {
   place: WorldPlace;

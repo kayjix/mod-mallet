@@ -3,20 +3,9 @@
 // another card swaps which one shows without moving anything.
 
 import type { DoorTexts } from "./door-texts";
-import type {
-  DoorGroup,
-  DoorMerge,
-  MapSpot,
-  ObjectRef,
-  StackedDoor,
-} from "./generated/rendered-report";
-
-/** Whether two references name the same placed object. */
-export const sameObject = (a: ObjectRef, b: ObjectRef) =>
-  a.plugin.toLowerCase() === b.plugin.toLowerCase() && a.localId === b.localId;
-
-/** A plugin's name without its ending. */
-export const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
+import type { DoorGroup, DoorMerge, MapSpot, StackedDoor } from "./generated/rendered-report";
+import { sameObject } from "./patch.ts";
+import { pluginName } from "./plugin-names.ts";
 
 /** A place as people can find it: an interior by its name, outside by world and cell. */
 export function placeName(location: MapSpot["location"]): string {
@@ -43,7 +32,7 @@ export function outcomeLines(d: DoorTexts, group: DoorGroup): (OutcomeLine | nul
     const plan = group.plans[index];
     return plan === undefined
       ? null
-      : { heading: d.ifKept(short(door.plugin)), text: outcome(d, group, plan, door) };
+      : { heading: d.ifKept(pluginName(door.plugin)), text: outcome(d, group, plan, door) };
   });
 }
 

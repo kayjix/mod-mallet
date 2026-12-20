@@ -13,7 +13,6 @@ export interface ReviewTexts {
   open: (count: number) => string;
   /** The collisions step's count: places, not spots, with why it differs from Map collisions'. */
   openPlaces: (count: number) => string;
-  openPlacesTip: string;
   continueAt: (step: string) => string;
   start: string;
   more: (count: number) => string;
@@ -98,8 +97,6 @@ const en: ReviewTexts = {
   },
   open: (count) => `${count} open`,
   openPlaces: (count) => (count === 1 ? "1 place open" : `${count} places open`),
-  openPlacesTip:
-    "A place is the spots of the same two mods close together, decided as one. Map collisions and the sidebar count the spots themselves, so their number is higher.",
   continueAt: (step) => `Continue: ${step}`,
   start: "Step by step",
   more: (count) => `${count} more on the page itself`,
@@ -184,8 +181,6 @@ const de: ReviewTexts = {
   },
   open: (count) => `${count} offen`,
   openPlaces: (count) => (count === 1 ? "1 Bereich offen" : `${count} Bereiche offen`),
-  openPlacesTip:
-    "Ein Bereich sind die Stellen derselben zwei Mods nah beieinander, als eins entschieden. Karten-Kollisionen und die Seitenleiste zählen die Stellen selbst, darum ist ihre Zahl höher.",
   continueAt: (step) => `Weiter: ${step}`,
   start: "Schritt für Schritt",
   more: (count) => `${count} weitere auf der Seite selbst`,

@@ -21,7 +21,6 @@ export interface SwitchedOffTexts {
   /** The patch in the game hides objects of plugins of switched-off mods. */
   installed: (objects: number, plugins: string[]) => string;
   installedNote: string;
-  makePatch: string;
   /** On a mod's page: the mod is off, but its plugin still loaded (ADR 0073). */
   modLead: (mod: string, plugin: string, spots: number) => string;
   /** The files that keep it in the game, which Vortex did not put there. */
@@ -91,7 +90,6 @@ export const switchedOffTexts: Record<Lang, SwitchedOffTexts> = {
       )}, from a mod that is switched off.`,
     installedNote:
       "The next patch leaves them out. Your decisions about them are kept for when the mod is on again.",
-    makePatch: "Make the patch without them",
     modLead: (mod, plugin, spots) =>
       `You switched ${mod} off, but the game still loads ${plugin}. ${
         spots === 0
@@ -147,7 +145,6 @@ export const switchedOffTexts: Record<Lang, SwitchedOffTexts> = {
       )}, aus einer Mod, die ausgeschaltet ist.`,
     installedNote:
       "Der nächste Patch lässt sie weg. Deine Entscheidungen dazu bleiben erhalten, für den Fall, dass du die Mod wieder einschaltest.",
-    makePatch: "Patch ohne sie erstellen",
     modLead: (mod, plugin, spots) =>
       `Du hast ${mod} ausgeschaltet, aber das Spiel lädt ${plugin} noch. ${
         spots === 0

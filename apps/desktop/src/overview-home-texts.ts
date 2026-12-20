@@ -10,8 +10,6 @@ export interface OverviewHomeTexts {
   fixOneHint: string;
   continueAt: (step: string) => string;
   pinned: (count: number) => string;
-  pinnedOpen: string;
-  morePages: string;
 }
 
 const en: OverviewHomeTexts = {
@@ -23,8 +21,6 @@ const en: OverviewHomeTexts = {
   continueAt: (step) => `Carry on with Step by step: ${step}`,
   pinned: (count) =>
     count === 1 ? "1 spot pinned to solve yourself" : `${count} spots pinned to solve yourself`,
-  pinnedOpen: "Open the first",
-  morePages: "More",
 };
 
 const de: OverviewHomeTexts = {
@@ -36,8 +32,6 @@ const de: OverviewHomeTexts = {
   continueAt: (step) => `Mit Step by step weitermachen: ${step}`,
   pinned: (count) =>
     count === 1 ? "1 Stelle zum Selbstlösen gemerkt" : `${count} Stellen zum Selbstlösen gemerkt`,
-  pinnedOpen: "Die erste öffnen",
-  morePages: "Mehr",
 };
 
 export const overviewHomeTexts: Record<Lang, OverviewHomeTexts> = { en, de };

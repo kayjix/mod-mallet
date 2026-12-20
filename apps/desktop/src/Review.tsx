@@ -42,7 +42,7 @@ import type {
 import { reportSpots } from "./health";
 import { InfoTip } from "./info-tip";
 import { LookupUnknown } from "./lookup-unknown";
-import { CELL, type WorkKind } from "./map-places";
+import { CELL, KINDS_WORST_FIRST, worldOrCell } from "./map-places";
 import { fileDuels } from "./Overview";
 import { AnchorReasons } from "./object-actions";
 import { PairQuestions } from "./pair-questions";
@@ -55,6 +55,7 @@ import { PassageSummary } from "./passages";
 import { chooseObject, forgetObjects, matchKey, type PatchChoices } from "./patch";
 import type { PathsOverlay } from "./paths-layer";
 import { PinButton } from "./pins";
+import { pluginName } from "./plugin-names";
 import { PreferenceMark } from "./preferences-ui";
 import { ReachNote, useReach } from "./reach";
 import { RepairPaths } from "./repair-paths";
@@ -394,7 +395,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
                 const cluster = clusters.find((each) => each.key === key);
                 return cluster === undefined
                   ? null
-                  : `${short(cluster.plugins[0])} ⟷ ${short(cluster.plugins[1])}`;
+                  : `${pluginName(cluster.plugins[0])} ⟷ ${pluginName(cluster.plugins[1])}`;
               }}
             />
           )}
@@ -455,12 +456,6 @@ const ROOM_UNITS = 70 ** 3;
 
 /** How many times the room of the other side makes a section's side the bigger one. */
 const BIGGER = 1.5;
-
-/** The kinds of collisions, the worst first, to name a section by its worst. */
-const SPOT_ORDER: WorkKind[] = ["duplicate", "door", "overlap", "deep", "touch"];
-
-/** A plugin's name without its extension, to name a side. */
-const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
 
 /**
  * Where a spot is, for the stage. A city inside its walls (RiftenWorld)
@@ -700,7 +695,7 @@ export function CollisionsStep({
     );
   }
   const sides = cluster.plugins;
-  const names: [string, string] = [short(sides[0]), short(sides[1])];
+  const names: [string, string] = [pluginName(sides[0]), pluginName(sides[1])];
   const groups = groupsOf(cluster);
   const { place } = placeOf(first.item.spot, report.map.worlds);
   const reach = cluster.radius + 2048;
@@ -727,7 +722,7 @@ export function CollisionsStep({
       : decided.type === "kept"
         ? r.stateKept
         : decided.type === "hidden"
-          ? r.stateHidden(short(decided.plugin))
+          ? r.stateHidden(pluginName(decided.plugin))
           : r.stateMixed(decided.open);
   const keptSideOf = (decided: Decided) =>
     decided.type !== "hidden"
@@ -1065,7 +1060,7 @@ export function CollisionsStep({
     };
     const plugin = object.id.plugin.toLowerCase();
     if (!sides.some((side) => side.toLowerCase() === plugin)) {
-      setNote(r.pickedOther(part.name, short(object.id.plugin)));
+      setNote(r.pickedOther(part.name, pluginName(object.id.plugin)));
       return;
     }
     const isHidden = hidden.has(objectKey(object.id.plugin, object.id.localId));
@@ -1101,7 +1096,9 @@ export function CollisionsStep({
       return !hide || (fate !== "game" && fate !== "locked");
     });
     if (allowed.length === 0) {
-      setNote(r.pickedStays(mine.length > 0 ? c.partsCount(mine.length) : short(sides[0] ?? "")));
+      setNote(
+        r.pickedStays(mine.length > 0 ? c.partsCount(mine.length) : pluginName(sides[0] ?? "")),
+      );
       return;
     }
     const ids = allowed.map((object) => object.id);
@@ -1142,7 +1139,7 @@ export function CollisionsStep({
     const said =
       exceptions > 0 ? `${describe(decided)} ${r.withExceptions(exceptions)}` : describe(decided);
     return decided.type === "hidden" && stays > 0
-      ? `${said} · ${c.sectionStays(stays, short(decided.plugin))}`
+      ? `${said} · ${c.sectionStays(stays, pluginName(decided.plugin))}`
       : said;
   };
   const asked = anchors !== null && anchors.key === askingKey && walked !== null;
@@ -1220,7 +1217,7 @@ export function CollisionsStep({
               showApart(
                 "left",
                 leftovers.parts,
-                c.leftParts(leftovers.parts.length, short(leftovers.loser)),
+                c.leftParts(leftovers.parts.length, pluginName(leftovers.loser)),
               );
               setPicked(new Set(leftovers.parts.map(keyOfPart)));
               setSingles(leftovers.side === 0 ? [true, singles[1]] : [singles[0], true]);
@@ -1406,7 +1403,7 @@ export function CollisionsStep({
           // Their names, for the report of parts hidden on their own.
           rememberObjects(
             game,
-            worldOfSpot(first.item.spot),
+            worldOrCell(first.item.spot.location),
             found.flatMap((segment) => [...segment.parts[0], ...segment.parts[1]]),
           );
         }}
@@ -1479,7 +1476,7 @@ export function CollisionsStep({
                   : decidedOf(other.spots, patchChoices, other.passage?.passage).type;
               return other === undefined || (since !== "open" && since !== "mixed")
                 ? null
-                : `${r.clusterOf(index + 1, clusters.length)}: ${short(other.plugins[0])} ⟷ ${short(other.plugins[1])}`;
+                : `${r.clusterOf(index + 1, clusters.length)}: ${pluginName(other.plugins[0])} ⟷ ${pluginName(other.plugins[1])}`;
             }}
             onGo={onCursor}
             onUndo={
@@ -1544,7 +1541,7 @@ export function CollisionsStep({
               tone="warning"
               row
               className="review-left"
-              details={c.leftDetails(short(leftovers.loser), !leftCanHide)}
+              details={c.leftDetails(pluginName(leftovers.loser), !leftCanHide)}
               actions={
                 <>
                   <button
@@ -1572,7 +1569,7 @@ export function CollisionsStep({
               const kept = keptSideOf(decided);
               const counts = [segment.parts[0].length, segment.parts[1].length] as const;
               const kinds = new Set(here.map(({ item }) => item.kind));
-              const worst = SPOT_ORDER.find((kind) => kinds.has(kind));
+              const worst = KINDS_WORST_FIRST.find((kind) => kinds.has(kind));
               const suggestion = suggestionOf([segment]);
               // In m³; one side counts as bigger with half again the room.
               const room = [
@@ -1813,11 +1810,6 @@ export function groupsOf(cluster: Cluster): StageGroup[] {
   });
 }
 
-/** The worldspace or cell of a spot, as the report remembers objects by. */
-function worldOfSpot(spot: MapSpot): string {
-  return spot.location.type === "interior" ? spot.location.cell : spot.location.world;
-}
-
 /** A part a decision might hide, with what is known of it. */
 interface Part {
   id: { plugin: string; localId: number };
@@ -1854,7 +1846,7 @@ function partsToAsk(
     return null;
   }
   const { location } = first.item.spot;
-  const place = location.type === "interior" ? location.cell : location.world;
+  const place = worldOrCell(location);
   const found = new Map<string, WalkQuery>();
   const add = (id: { plugin: string; localId: number }) => {
     const key = objectKey(id.plugin, id.localId);

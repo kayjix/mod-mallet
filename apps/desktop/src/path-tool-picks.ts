@@ -4,11 +4,9 @@
 // worth offering. Pure, so that the tests read the pieces as the views do.
 
 import type { ObjectRef } from "./generated/rendered-report";
+import { CELL } from "./map-places.ts";
 import type { PathEdge, PathEditLocation, PathTool, PathTriangle } from "./path-edits.ts";
 import type { PathMeshes, PathPiece } from "./path-picking.ts";
-
-/** Game units per cell side. */
-const CELL = 4096;
 
 /** How far from what is picked a door is offered, in game units: about 30 metres. */
 export const DOORS_WITHIN = 2048;

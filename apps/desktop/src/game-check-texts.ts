@@ -40,8 +40,6 @@ export interface GameCheckTexts {
   takeBackHint: (decisions: number) => string;
   lookAgain: string;
   lookAgainHint: string;
-  /** What the patch's decisions at a place cover beyond it. */
-  decisionsCount: (count: number) => string;
   showList: string;
   hideList: string;
   nothing: string;
@@ -165,7 +163,6 @@ const en: GameCheckTexts = {
     `Un-ticks ${plural(decisions, "decision", "decisions")} that make the change here. Write the patch again afterwards.`,
   lookAgain: "Look again",
   lookAgainHint: "Forgets the result, so that you can check this place once more",
-  decisionsCount: (count) => plural(count, "decision", "decisions"),
   showList: "Show the list",
   hideList: "Hide the list",
   nothing: "Nothing to look at: the patch changes no place that can be visited.",
@@ -284,7 +281,6 @@ const de: GameCheckTexts = {
     `Nimmt bei ${decisions === 1 ? "1 Entscheidung" : `${decisions} Entscheidungen`}, die hier etwas ändern, das Häkchen weg. Schreibe den Patch danach neu.`,
   lookAgain: "Noch einmal ansehen",
   lookAgainHint: "Vergisst das Ergebnis, damit du den Ort noch einmal prüfen kannst",
-  decisionsCount: (count) => (count === 1 ? "1 Entscheidung" : `${count} Entscheidungen`),
   showList: "Liste zeigen",
   hideList: "Liste verbergen",
   nothing: "Nichts anzusehen: der Patch ändert keinen Ort, den man besuchen kann.",

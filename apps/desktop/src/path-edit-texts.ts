@@ -16,7 +16,6 @@ export interface PathEditTexts {
   /** What an edit does: triangles laid and taken out, doors attached. */
   laid: (count: number) => string;
   removed: (count: number) => string;
-  doorAttached: (name: string) => string;
   /** A door before and after an edit. */
   doorNowUsed: (name: string) => string;
   doorNoLongerUsed: (name: string) => string;
@@ -93,7 +92,6 @@ const en: PathEditTexts = {
     count === 1
       ? "Takes 1 triangle out of the paths."
       : `Takes ${count} triangles out of the paths.`,
-  doorAttached: (name) => `Characters step through the door ${name} here.`,
   doorNowUsed: (name) => `Characters reach the door ${name} and walk through it.`,
   doorNoLongerUsed: (name) => `Characters can no longer use the door ${name}.`,
   refused: (refusal) => {
@@ -225,7 +223,6 @@ const de: PathEditTexts = {
   laid: (count) => (count === 1 ? "Legt 1 neues Dreieck." : `Legt ${count} neue Dreiecke.`),
   removed: (count) =>
     count === 1 ? "Nimmt 1 Dreieck aus den Wegen." : `Nimmt ${count} Dreiecke aus den Wegen.`,
-  doorAttached: (name) => `Figuren gehen hier durch die Tür ${name}.`,
   doorNowUsed: (name) => `Figuren erreichen die Tür ${name} und gehen hindurch.`,
   doorNoLongerUsed: (name) => `Figuren können die Tür ${name} nicht mehr benutzen.`,
   refused: (refusal) => {

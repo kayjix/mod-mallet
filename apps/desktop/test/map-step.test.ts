@@ -3,7 +3,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareInside, type InsideRow, pluginName, readableCell } from "../src/map-step.ts";
+import { compareInside, type InsideRow, readableCell } from "../src/map-step.ts";
+import { pluginName } from "../src/plugin-names.ts";
 
 test("an interior's name is read in words", () => {
   assert.equal(readableCell("SightlessPit03"), "Sightless Pit 03");

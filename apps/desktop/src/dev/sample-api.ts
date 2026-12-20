@@ -5,6 +5,7 @@
 // development and is not part of a release build.
 
 import type { Api } from "../api";
+import { base64Of } from "../base64";
 import type { ActionPlace, AreaObject, AreaObjects } from "../generated/area-objects";
 import type { AreaNavmesh, AreaPaths } from "../generated/area-paths";
 import type { AreaRoutes } from "../generated/area-routes";
@@ -1882,16 +1883,6 @@ function sampleDuels(lang: Lang): RenderedReport["duels"] {
       suggestion: null,
     },
   ];
-}
-
-/** Bytes of numbers as Base64, as the backend sends meshes. */
-function base64Of(numbers: Float32Array | Uint32Array): string {
-  const bytes = new Uint8Array(numbers.buffer);
-  let text = "";
-  for (const byte of bytes) {
-    text += String.fromCharCode(byte);
-  }
-  return btoa(text);
 }
 
 /** A few bones of a standing figure, standing in for a skeleton: nothing to draw but lines. */
