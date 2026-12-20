@@ -6,6 +6,39 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-20
+
+From the hand test of 0.28.0: a run says what it does while it works and
+is built once, and the room views keep their floors and tools. Nothing of
+what Mod Mallet writes has been tried in the game yet.
+
+### Changed
+
+- A run shows its phase and counts while it works ("Reading back the
+  paths: 12 of 43", "Vortex installs the patch"), a bar where a count is
+  known and the time after ten seconds.
+- Closing a run's panel lets it run on in the background, with a sign in
+  the top bar that reopens it; Stop ends it after the step it is in.
+  Clicking the tile again opens the run that works instead of starting
+  another.
+- In rooms, the objects above the cut fade to see-through instead of
+  being cut away (a button on the slider switches back to cutting); with
+  All floors, the floor looked at is drawn strongly and the others dimmed.
+- A relay that leaves a floor of a room without paths says so on its row.
+
+### Fixed
+
+- A patch is built once per run: closing and reopening a tile started
+  further runs, and each built the patch twice; the two read-backs of the
+  paths now run side by side.
+- The floor switch of a room is there whenever the room has two or more
+  floors, whatever net is shown (it was missing at Windhelm Palace of the
+  Kings).
+- The height cut has its own button in the bar again, and the button for
+  places to sit, lean and work is there once.
+- The tools of each 3D view are listed in the book and checked by tests,
+  so none disappears unnoticed.
+
 ## [0.28.0] - 2026-12-20
 
 From the hand test of 0.27.0 at Honningbrew Meadery: a passage is decided
@@ -1350,7 +1383,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/kayjix/mod-mallet/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/kayjix/mod-mallet/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/kayjix/mod-mallet/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/kayjix/mod-mallet/compare/v0.25.0...v0.26.0
