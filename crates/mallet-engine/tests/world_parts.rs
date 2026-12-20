@@ -229,6 +229,28 @@ fn a_choice_made_for_one_side_is_refused_when_the_other_side_changed() {
     mallet_engine::forget_setup_reads();
     let changed = mallet_engine::world_check(&other, &cell(5), &[]).unwrap();
     assert_ne!(changed.fingerprint, choice.fingerprint);
+    // Written against the changed world, the old choice is refused: nothing
+    // is repaired with it.
+    let patch = mallet_core::Patch {
+        name: "Stale Test".to_owned(),
+        repairs: Some(PathRepairs {
+            world: vec![choice],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(other_root.path().join("link")),
+        setup: Some(other.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    match mallet_engine::create_patch(&patch, &manager) {
+        Err(_) => {}
+        Ok(created) => {
+            assert_eq!(created.repaired, 0, "{created:?}");
+            assert!(created.repair_proofs.is_empty(), "{created:?}");
+        }
+    }
 }
 
 #[test]
