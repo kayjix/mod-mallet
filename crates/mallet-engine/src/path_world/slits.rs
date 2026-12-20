@@ -59,7 +59,8 @@ fn roads_of(options: &ScanOptions, read: &Read) -> Option<Roads> {
 }
 
 /// The slits over roads of every mesh of the cell, with which are closed:
-/// only meshes with a hole over a road are listed.
+/// only meshes with a hole over a road, or with open edges over one that were
+/// not looked at, are listed.
 pub(super) fn find(options: &ScanOptions, read: &Read) -> Vec<MeshSlits> {
     let Some(roads) = roads_of(options, read) else {
         return Vec::new();
@@ -78,7 +79,18 @@ pub(super) fn find(options: &ScanOptions, read: &Read) -> Vec<MeshSlits> {
         if candidates.is_empty() {
             continue;
         }
-        let middles: Vec<[f64; 3]> = candidates.iter().map(Slit::middle).collect();
+        if candidates.slits.is_empty() {
+            // Nothing to judge: only edges that were not looked at.
+            out.push(MeshSlits {
+                id: id.clone(),
+                found: SlitsFound {
+                    unseen: candidates.unseen,
+                    ..SlitsFound::default()
+                },
+            });
+            continue;
+        }
+        let middles: Vec<[f64; 3]> = candidates.slits.iter().map(Slit::middle).collect();
         let mut anchors = anchors_of(&read.destinations, &shape.place);
         anchors.extend(anchors_of_placed(&read.anchors, &shape.place));
         let found = match shaped_objects(options, read, &middles) {
@@ -111,10 +123,12 @@ pub(super) fn find(options: &ScanOptions, read: &Read) -> Vec<MeshSlits> {
             None => SlitsFound {
                 left_at: middles.clone(),
                 left: mallet_analysis::navmesh_repair::SlitsLeft {
-                    blocked: u32::try_from(candidates.len()).unwrap_or(u32::MAX),
+                    blocked: u32::try_from(candidates.slits.len()).unwrap_or(u32::MAX),
                     ..Default::default()
                 },
                 closed: Vec::new(),
+                untested: 0,
+                unseen: candidates.unseen,
             },
         };
         out.push(MeshSlits {
@@ -181,6 +195,7 @@ pub(super) fn count_of(meshes: &[MeshSlits]) -> SlitCount {
         count.left_door = count.left_door.saturating_add(left.door);
         count.left_anchor = count.left_anchor.saturating_add(left.anchor);
         count.left_blocked = count.left_blocked.saturating_add(left.blocked);
+        count.unseen_edges = count.unseen_edges.saturating_add(mesh.found.unseen);
         for at in &mesh.found.left_at {
             if count.left_at.len() < MOST_DRAWN {
                 count.left_at.push(at.map(whole));
@@ -333,6 +348,12 @@ mod probe {
                 started.elapsed().as_millis() - read_ms,
             );
             for mesh in &found {
+                if mesh.found.untested > 0 || mesh.found.unseen > 0 {
+                    println!(
+                        "   {}: {} slits too large to test closely, {} open edges not looked at",
+                        mesh.id, mesh.found.untested, mesh.found.unseen
+                    );
+                }
                 for slit in &mesh.found.closed {
                     let middle = slit.middle();
                     println!(

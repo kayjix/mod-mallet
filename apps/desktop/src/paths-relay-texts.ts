@@ -8,6 +8,10 @@ export interface JointsWhy {
   steep?: number;
   solid?: number;
   wide?: number;
+  covered?: number;
+  misshapen?: number;
+  unread?: number;
+  closedIn?: number;
 }
 
 /** The reasons of the gaps left open, as "too steep" or "1 too steep, 2 too wide"; empty where none is known. */
@@ -17,7 +21,7 @@ function because(
   labels: Record<keyof JointsWhy, string>,
   brackets: [string, string],
 ) {
-  const parts = (["steep", "solid", "wide"] as const)
+  const parts = (["steep", "solid", "wide", "covered", "misshapen", "unread", "closedIn"] as const)
     .map((key) => [key, why[key] ?? 0] as const)
     .filter(([, count]) => count > 0)
     .map(([key, count]) => (count === left ? labels[key] : `${count} ${labels[key]}`));
@@ -77,7 +81,15 @@ const en: PathsRelayTexts = {
     const reason = because(
       why,
       left,
-      { steep: "too steep", solid: "something solid in the way", wide: "too wide" },
+      {
+        steep: "too steep",
+        solid: "something solid in the way",
+        wide: "too wide",
+        covered: "other paths in the way",
+        misshapen: "no room for a proper triangle",
+        unread: "paths there could not be read",
+        closedIn: "nothing to attach to",
+      },
       [" (", ")"],
     );
     return joined === 0
@@ -129,7 +141,15 @@ const de: PathsRelayTexts = {
     const reason = because(
       why,
       left,
-      { steep: "zu steil", solid: "etwas Festes im Weg", wide: "zu weit" },
+      {
+        steep: "zu steil",
+        solid: "etwas Festes im Weg",
+        wide: "zu weit",
+        covered: "andere Wege im Weg",
+        misshapen: "kein Platz für ein brauchbares Dreieck",
+        unread: "Wege dort nicht lesbar",
+        closedIn: "nichts zum Anschließen",
+      },
       [" (", ")"],
     );
     const stayed = left === 1 ? "blieb" : "blieben";

@@ -171,6 +171,10 @@ test("the tooltip of the tier tells what was done about corner gaps", () => {
     steep?: number;
     solid?: number;
     wide?: number;
+    covered?: number;
+    misshapen?: number;
+    unread?: number;
+    closedIn?: number;
   };
   const say = (joints: Gaps | undefined, lang = en) =>
     jointsNote(joints && { steep: 0, solid: 0, wide: 0, ...joints }, lang.joints);
@@ -197,6 +201,15 @@ test("the tooltip of the tier tells what was done about corner gaps", () => {
   assert.equal(
     say({ found: 3, laid: 0, left: 3, wide: 3 }, de),
     "3 Eckenlücken blieben offen (zu weit)",
+  );
+  // Every reason a corner is left for has its words.
+  assert.equal(
+    say({ found: 5, laid: 1, left: 4, covered: 1, misshapen: 1, unread: 1, closedIn: 1 }),
+    "1 corner gap joined, 4 left open (1 other paths in the way, 1 no room for a proper triangle, 1 paths there could not be read, 1 nothing to attach to)",
+  );
+  assert.equal(
+    say({ found: 2, laid: 0, left: 2, covered: 2 }, de),
+    "2 Eckenlücken blieben offen (andere Wege im Weg)",
   );
   assert.equal(say({ found: 0, laid: 0, left: 0 }), "");
   assert.equal(say(undefined), "");

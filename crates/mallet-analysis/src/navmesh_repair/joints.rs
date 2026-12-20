@@ -58,18 +58,49 @@ pub struct Joints {
     pub found: u32,
     /// The triangles laid in the gaps to join them.
     pub triangles: u32,
-    /// Corners that stay joined at the corner only. The three counts below
-    /// tell why for the usual reasons; a corner left because the triangle
-    /// would be a splinter, turn the other way, lie over another triangle or
-    /// stand on a triangle that cannot be read is in this count only.
+    /// Corners that stay joined at the corner only. The counts below tell
+    /// why, each corner in one of them, by the narrowest gap at it.
     pub left: u32,
     /// Of those left, how many because the floor between is too steep.
     pub steep: u32,
     /// Of those left, how many because something solid stands in the gap.
     pub solid: u32,
     /// Of those left, how many because the gap is wider than a triangle
-    /// closes.
+    /// closes, or still open after as many triangles as are laid at one
+    /// corner.
     pub wide: u32,
+    /// Of those left, how many because another triangle lies over the gap,
+    /// or the triangle laid in it lay over paths that stay and was taken
+    /// out again.
+    pub covered: u32,
+    /// Of those left, how many because the triangle in the gap would be a
+    /// splinter or turn the other way than the paths it joins.
+    pub misshapen: u32,
+    /// Of those left, how many because a triangle beside the gap cannot be
+    /// read.
+    pub unread: u32,
+    /// Of those left, how many because no open edge of one fan faces an
+    /// open edge of another: there is nothing to lay a triangle on.
+    pub closed_in: u32,
+}
+
+/// Why the triangle of a gap is not laid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refusal {
+    /// The gap is wider than a triangle closes.
+    Wide,
+    /// The triangle would be a splinter.
+    Thin,
+    /// The triangle would turn the other way than a triangle it joins.
+    Turned,
+    /// A triangle it joins cannot be read.
+    Unread,
+    /// The floor in the gap is too steep.
+    Steep,
+    /// Something solid stands in the gap.
+    Solid,
+    /// Another triangle lies over the gap.
+    Covered,
 }
 
 impl Joints {
@@ -83,7 +114,33 @@ impl Joints {
             steep: self.steep.saturating_add(other.steep),
             solid: self.solid.saturating_add(other.solid),
             wide: self.wide.saturating_add(other.wide),
+            covered: self.covered.saturating_add(other.covered),
+            misshapen: self.misshapen.saturating_add(other.misshapen),
+            unread: self.unread.saturating_add(other.unread),
+            closed_in: self.closed_in.saturating_add(other.closed_in),
         }
+    }
+
+    /// Counts one corner left for `why`; for no gap at all where `None`.
+    fn leave(&mut self, why: Option<Refusal>) {
+        self.left = self.left.saturating_add(1);
+        let count = match why {
+            Some(Refusal::Steep) => &mut self.steep,
+            Some(Refusal::Solid) => &mut self.solid,
+            Some(Refusal::Wide) => &mut self.wide,
+            Some(Refusal::Covered) => &mut self.covered,
+            Some(Refusal::Thin | Refusal::Turned) => &mut self.misshapen,
+            Some(Refusal::Unread) => &mut self.unread,
+            None => &mut self.closed_in,
+        };
+        *count = count.saturating_add(1);
+    }
+
+    /// Counts `corners` more as left because the triangle laid at each lay
+    /// over paths that stay and was taken out again.
+    pub(super) fn leave_covered(&mut self, corners: u32) {
+        self.left = self.left.saturating_add(corners);
+        self.covered = self.covered.saturating_add(corners);
     }
 }
 
@@ -210,13 +267,8 @@ pub(crate) fn join_shape(
             let is_new =
                 |number: u32| made.contains(&number) || fresh.is_none_or(|f| f.contains(&number));
             if fans.len() >= 2 && fans.iter().flatten().any(|(number, _)| is_new(*number)) {
-                laid.joints.left = laid.joints.left.saturating_add(1);
-                match why_left(shape, &pins, &fans, &is_new, blocked) {
-                    Some("steep") => laid.joints.steep = laid.joints.steep.saturating_add(1),
-                    Some("solid") => laid.joints.solid = laid.joints.solid.saturating_add(1),
-                    Some("wide") => laid.joints.wide = laid.joints.wide.saturating_add(1),
-                    _ => {}
-                }
+                laid.joints
+                    .leave(why_left(shape, &pins, &fans, &is_new, blocked));
             }
         }
     }
@@ -431,19 +483,22 @@ fn best(
 }
 
 /// Why a corner stays open: the refusal of the narrowest gap between two of
-/// `fans`, which is `steep`, `solid`, `wide` or another one the check does not
-/// tell.
+/// `fans`; `None` where there is no gap, no open edge of one fan facing an
+/// open edge of another. Where the narrowest gap could be closed and the
+/// corner is still open (as many triangles were laid at it as are laid at
+/// one corner, [`MOST_PER_CORNER`]), it counts as too wide: the triangles
+/// laid did not close it.
 fn why_left(
     shape: &NavmeshShape,
     pins: &BTreeMap<Corner, Vec<Pin>>,
     fans: &[Vec<Pin>],
     is_new: &dyn Fn(u32) -> bool,
     blocked: Blocked<'_>,
-) -> Option<&'static str> {
-    gaps(shape, fans, is_new)
+) -> Option<Refusal> {
+    let narrowest = gaps(shape, fans, is_new)
         .into_iter()
-        .min_by(|a, b| a.span.total_cmp(&b.span))
-        .and_then(|gap| refusal(shape, pins, &gap, blocked))
+        .min_by(|a, b| a.span.total_cmp(&b.span))?;
+    Some(refusal(shape, pins, &narrowest, blocked).unwrap_or(Refusal::Wide))
 }
 
 /// Why the triangle of `gap` may not be laid, if it may not: it must turn
@@ -455,28 +510,28 @@ fn refusal(
     pins: &BTreeMap<Corner, Vec<Pin>>,
     gap: &Gap,
     blocked: Blocked<'_>,
-) -> Option<&'static str> {
+) -> Option<Refusal> {
     if gap.span > SPAN {
-        return Some("wide");
+        return Some(Refusal::Wide);
     }
     let new = [point(gap.a.1), point(gap.corner.1), point(gap.b.1)];
     let turn = orient(new[0], new[1], new[2]);
     if turn.abs() < LEAST_FILL_DOUBLED {
-        return Some("thin");
+        return Some(Refusal::Thin);
     }
     for (number, _) in [gap.first, gap.second] {
         let Some(own) = corners(shape, number) else {
-            return Some("unread");
+            return Some(Refusal::Unread);
         };
         if orient(own[0], own[1], own[2]) * turn <= 0.0 {
-            return Some("turned");
+            return Some(Refusal::Turned);
         }
     }
     if upward(new) < MIN_UPWARD {
-        return Some("steep");
+        return Some(Refusal::Steep);
     }
     if blocked(new) {
-        return Some("solid");
+        return Some(Refusal::Solid);
     }
     let (low, high) = footprint(&new);
     pins.values()
@@ -491,7 +546,7 @@ fn refusal(
                 && low[1] < other_high[1]
         })
         .any(|other| lies_over(&new, &other))
-        .then_some("covered")
+        .then_some(Refusal::Covered)
 }
 
 /// The lowest and highest east and north of a triangle.
@@ -782,6 +837,83 @@ mod tests {
         assert!(laid.joints.found >= 1);
     }
 
+    #[test]
+    fn a_corner_left_because_paths_lie_over_the_gap_is_counted_for_that() {
+        // A triangle lies in each of the two wedges between the fans.
+        let mut shape = mesh(
+            vec![
+                [0, 0, 0],
+                [200, 0, 0],
+                [0, 200, 0],
+                [-200, 0, 0],
+                [0, -200, 0],
+                [-100, 20, 0],
+                [-20, 100, 0],
+                [-100, 100, 0],
+                [100, -20, 0],
+                [20, -100, 0],
+                [100, -100, 0],
+            ],
+            vec![[0, 1, 2], [0, 3, 4], [5, 6, 7], [8, 9, 10]],
+        );
+        let laid = join_shape(&mut shape, &BTreeSet::new(), None, &nothing);
+        assert_eq!((laid.joints.found, laid.joints.triangles), (1, 0));
+        assert_eq!(
+            laid.joints,
+            Joints {
+                found: 1,
+                left: 1,
+                covered: 1,
+                ..Joints::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_corner_with_no_open_edge_to_lay_a_triangle_on_is_counted_for_that() {
+        // The edges at the corner lead to triangles elsewhere in the mesh.
+        let mut shape = corner_only();
+        shape.vertices.extend([
+            [900, 900, 0],
+            [1000, 900, 0],
+            [900, 1000, 0],
+            [1900, 900, 0],
+            [2000, 900, 0],
+            [1900, 1000, 0],
+        ]);
+        shape.triangles.extend([[5, 6, 7], [8, 9, 10]]);
+        shape.edges = vec![
+            [Beyond::Triangle(2), Beyond::Nothing, Beyond::Triangle(2)],
+            [Beyond::Triangle(3), Beyond::Nothing, Beyond::Triangle(3)],
+            [Beyond::Nothing, Beyond::Nothing, Beyond::Nothing],
+            [Beyond::Nothing, Beyond::Nothing, Beyond::Nothing],
+        ];
+        let laid = join_shape(&mut shape, &BTreeSet::new(), None, &nothing);
+        assert_eq!(
+            laid.joints,
+            Joints {
+                found: 1,
+                left: 1,
+                closed_in: 1,
+                ..Joints::default()
+            }
+        );
+        assert_eq!(shape.triangles.len(), 4);
+    }
+
+    #[test]
+    fn a_joint_taken_out_again_for_what_lies_over_it_is_left_as_covered() {
+        let mut joints = Joints {
+            found: 3,
+            triangles: 2,
+            left: 1,
+            steep: 1,
+            ..Joints::default()
+        };
+        joints.leave_covered(2);
+        assert_eq!((joints.left, joints.steep, joints.covered), (3, 1, 2));
+    }
+
     fn built_over(shape: NavmeshShape, added: Vec<u32>, water: &[u32]) -> Built {
         let mut built = Built::default();
         built.repair.navmeshes.push(super::super::RepairedNavmesh {
@@ -901,8 +1033,17 @@ mod never_panics {
             let laid = join_shape(&mut shape, &cut, (!all).then_some(&fresh), &blocked);
             prop_assert_eq!(shape.triangles.len(), before + laid.triangles.len());
             prop_assert!(laid.joints.left <= laid.joints.found);
-            prop_assert!(
-                laid.joints.steep + laid.joints.solid + laid.joints.wide <= laid.joints.left
+            // Every corner left is counted for one reason.
+            let joints = laid.joints;
+            prop_assert_eq!(
+                joints.steep
+                    + joints.solid
+                    + joints.wide
+                    + joints.covered
+                    + joints.misshapen
+                    + joints.unread
+                    + joints.closed_in,
+                joints.left
             );
         }
     }

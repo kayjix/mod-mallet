@@ -59,14 +59,24 @@ const ROAD_AT_EDGE: f64 = 0.25;
 /// and the land, in game units.
 const SAMPLE: f64 = 32.0;
 
-/// The most steps along one side of a triangle that is sampled: a side as
-/// long as a cell (4,096 units) still has its points [`SAMPLE`] apart. It
-/// used to be 24, which spread the points of a side longer than 768 units
-/// further apart than [`SAMPLE`], so that a small pocket of water or road
-/// could fall between them. A triangle with a longer side still cannot be
-/// tested that closely, and a slit with one is left open for it
-/// ([`tested_closely`]).
-const MOST_STEPS: f64 = 128.0;
+/// The most steps along a side that a triangle is sampled in by its sides
+/// alone: a triangle with no side longer than this many steps of [`SAMPLE`]
+/// (768 units) gets a point at every step along each side and at the same
+/// shares between them. A longer triangle sampled that way would get as many
+/// points across as along, a few units apart across a thin one, so it is
+/// sampled by its area instead ([`spread`]).
+const SIDE_STEPS: f64 = 24.0;
+
+/// The longest side of a triangle laid in a slit that is tested: a cell's
+/// side. A slit with a longer one is left open ([`tested_closely`]).
+const LONGEST_SIDE: f64 = 4096.0;
+
+/// The most points one triangle is tested at. A triangle that needs more
+/// for its points to lie [`SAMPLE`] apart is sampled more widely and counts
+/// as not tested closely. No triangle of a slit that is closed comes near
+/// it: one with no side longer than [`LONGEST_SIDE`] and no point further
+/// than half of [`MOST_WIDTH`] from its sides needs about 1,100.
+const MOST_POINTS: f64 = 2048.0;
 
 /// Two edges face each other when the cosine of the angle between their
 /// directions is at most this: about 45 degrees off parallel.
@@ -82,8 +92,13 @@ const ABOVE_LAND: f64 = 96.0;
 const SQUARE: f64 = 512.0;
 
 /// The most open edges of one mesh that are looked at: beyond this the rest
-/// is left alone (a mesh made of slits is no road).
+/// is left alone (a mesh made of slits is no road) and counted
+/// ([`Candidates::unseen`]).
 const MOST_EDGES: usize = 6_000;
+
+/// The most squares along one side of a box that are listed: a box that
+/// touches more is not listed at all ([`squares_of`]).
+const MOST_SQUARES: i64 = 64;
 
 /// The points of the land of each cell that are road, for the cells of one
 /// worldspace.
@@ -169,8 +184,8 @@ pub struct Left {
     pub anchor: u32,
     /// Slits where something solid stands, the floor is steep or far from
     /// the land, a triangle lies over it, the land under it was not read, or
-    /// a triangle in it is too long (more than a cell's side) to be tested
-    /// closely for water and land.
+    /// a triangle in it is too large to be tested closely for water and land
+    /// (those are counted apart as well, in [`Found::untested`]).
     pub blocked: u32,
 }
 
@@ -366,22 +381,37 @@ fn road_at(roads: &Roads, open: &Open) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// The squares of `size` units the box of `a` to `b`, widened by `margin`,
-/// touches.
+/// The square of `size` units that `value` lies in, along one axis.
 #[allow(clippy::cast_possible_truncation)]
-fn squares_of(a: Point, b: Point, margin: f64, size: f64) -> Vec<(i64, i64)> {
-    let low = |a: f64, b: f64| ((a.min(b) - margin) / size).floor();
-    let high = |a: f64, b: f64| ((a.max(b) + margin) / size).floor();
-    // Positions of the games lie within a few hundred thousand units.
-    let (west, east) = (low(a[0], b[0]) as i64, high(a[0], b[0]) as i64);
-    let (south, north) = (low(a[1], b[1]) as i64, high(a[1], b[1]) as i64);
+fn square_at(value: f64, size: f64) -> i64 {
+    // Positions of the games lie within a few hundred thousand units; the
+    // cast saturates beyond what a number of this kind holds.
+    (value / size).floor() as i64
+}
+
+/// The square of `size` units the point `at` lies in.
+fn square_of(at: Point, size: f64) -> (i64, i64) {
+    (square_at(at[0], size), square_at(at[1], size))
+}
+
+/// The squares of `size` units the box of `a` to `b`, widened by `margin`,
+/// touches; `None` where it touches more than [`MOST_SQUARES`] a side past
+/// the first, so that a part of the box is never taken for the whole.
+fn squares_of(a: Point, b: Point, margin: f64, size: f64) -> Option<Vec<(i64, i64)>> {
+    let low = |a: f64, b: f64| square_at(a.min(b) - margin, size);
+    let high = |a: f64, b: f64| square_at(a.max(b) + margin, size);
+    let (west, east) = (low(a[0], b[0]), high(a[0], b[0]));
+    let (south, north) = (low(a[1], b[1]), high(a[1], b[1]));
+    if east.saturating_sub(west) > MOST_SQUARES || north.saturating_sub(south) > MOST_SQUARES {
+        return None;
+    }
     let mut squares = Vec::new();
-    for x in west..=east.min(west + 64) {
-        for y in south..=north.min(south + 64) {
+    for x in west..=east {
+        for y in south..=north {
             squares.push((x, y));
         }
     }
-    squares
+    Some(squares)
 }
 
 /// The side of the squares the corners of open edges are sorted into.
@@ -404,30 +434,43 @@ struct Edges {
     corners: HashMap<(i64, i64), Vec<(Corner, u32)>>,
     /// The open edges by where they run from and to.
     runs: HashMap<(Corner, Corner), usize>,
+    /// Open edges over a road that are in none of the lists: those beyond
+    /// [`MOST_EDGES`], and those too long for the squares around them to be
+    /// listed.
+    unseen: usize,
 }
 
 impl Edges {
     fn of(shape: &NavmeshShape, roads: &Roads) -> Self {
-        let open: Vec<Open> = open_edges(shape)
-            .into_iter()
-            .filter(|open| road_at(roads, open) >= ROAD_AT_EDGE)
-            .take(MOST_EDGES)
-            .collect();
+        let mut open: Vec<Open> = Vec::new();
+        let mut unseen = 0usize;
+        for edge in open_edges(shape) {
+            if road_at(roads, &edge) < ROAD_AT_EDGE {
+                continue;
+            }
+            // An edge is looked at only where everything near it can be
+            // listed: its own squares, and those its third corners and the
+            // edges facing it are looked for in, of which the squares of
+            // corners are the smallest.
+            let listed = squares_of(edge.a, edge.b, MOST_LOOKED_AT, POINT_SQUARE).is_some();
+            if open.len() >= MOST_EDGES || !listed {
+                unseen = unseen.saturating_add(1);
+                continue;
+            }
+            open.push(edge);
+        }
         let mut squares: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
         let mut corners: HashMap<(i64, i64), Vec<(Corner, u32)>> = HashMap::new();
         let mut runs = HashMap::new();
         for (index, edge) in open.iter().enumerate() {
-            for square in squares_of(edge.a, edge.b, 0.0, SQUARE) {
+            for square in squares_of(edge.a, edge.b, 0.0, SQUARE).unwrap_or_default() {
                 squares.entry(square).or_default().push(index);
             }
             for (at, vertex, point) in [
                 (edge.from_at, edge.from, edge.a),
                 (edge.to_at, edge.to, edge.b),
             ] {
-                let square = squares_of(point, point, 0.0, POINT_SQUARE)
-                    .first()
-                    .copied()
-                    .unwrap_or_default();
+                let square = square_of(point, POINT_SQUARE);
                 let list = corners.entry(square).or_default();
                 if !list.iter().any(|(known, _)| *known == at) {
                     list.push((at, vertex));
@@ -440,13 +483,16 @@ impl Edges {
             squares,
             corners,
             runs,
+            unseen,
         }
     }
 
-    /// The corners of open edges within `margin` of the box of `a` to `b`.
+    /// The corners of open edges within `margin` of the box of `a` to `b`;
+    /// none where the box is too large for its squares to be listed, so that
+    /// a side that long is not stood on.
     fn corners_near(&self, a: Point, b: Point, margin: f64) -> Vec<(Corner, u32)> {
         let mut found = Vec::new();
-        for square in squares_of(a, b, margin, POINT_SQUARE) {
+        for square in squares_of(a, b, margin, POINT_SQUARE).unwrap_or_default() {
             if let Some(list) = self.corners.get(&square) {
                 found.extend(list.iter().copied());
             }
@@ -798,11 +844,43 @@ fn fits(corners: &[Point; 3], boxes: &Boxes, laid: &[Laying]) -> bool {
 /// no triangles. Only meshes outside have any; nothing is found where there is
 /// no road. No check of walkability is made here: that is [`decide`]'s.
 #[must_use]
-pub fn candidates(shape: &NavmeshShape, roads: &Roads) -> Vec<Slit> {
+pub fn candidates(shape: &NavmeshShape, roads: &Roads) -> Candidates {
     if roads.is_empty() || !matches!(shape.place, Place::Exterior { .. }) {
-        return Vec::new();
+        return Candidates::default();
     }
     let edges = Edges::of(shape, roads);
+    Candidates {
+        slits: slits_of(shape, &edges, roads),
+        unseen: count(edges.unseen),
+    }
+}
+
+/// The holes over roads of one mesh that [`candidates`] found.
+#[derive(Debug, Clone, Default)]
+pub struct Candidates {
+    /// The slits, each with the triangles that close it, and the holes that
+    /// are wider, which have none.
+    pub slits: Vec<Slit>,
+    /// Open edges over a road that were not looked at: the mesh has more of
+    /// them than are looked at (6,000), or the edge is too long (about
+    /// 15,000 units). A hole at one of them is neither closed nor counted.
+    pub unseen: u32,
+}
+
+impl Candidates {
+    /// Whether nothing was found and nothing was left unseen.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.slits.is_empty() && self.unseen == 0
+    }
+}
+
+fn count(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// The slits and wider holes between the open edges `edges` of `shape`.
+fn slits_of(shape: &NavmeshShape, edges: &Edges, roads: &Roads) -> Vec<Slit> {
     if edges.open.len() < 2 {
         return Vec::new();
     }
@@ -813,12 +891,12 @@ pub fn candidates(shape: &NavmeshShape, roads: &Roads) -> Vec<Slit> {
         if claimed.contains(&seed) {
             continue;
         }
-        let Some(region) = grow(seed, &edges, &boxes, &claimed, roads) else {
+        let Some(region) = grow(seed, edges, &boxes, &claimed, roads) else {
             continue;
         };
-        found.push(slit_of(&edges, region, &mut claimed));
+        found.push(slit_of(edges, region, &mut claimed));
     }
-    found.extend(wide_holes(&edges, roads, &mut claimed));
+    found.extend(wide_holes(edges, roads, &mut claimed));
     found
 }
 
@@ -854,7 +932,8 @@ fn wide_holes(edges: &Edges, roads: &Roads, claimed: &mut HashSet<usize>) -> Vec
             continue;
         }
         let mut partners: BTreeSet<usize> = BTreeSet::new();
-        for square in squares_of(open.a, open.b, MOST_LOOKED_AT, SQUARE) {
+        // Listed for every edge that is looked at (see `Edges::of`).
+        for square in squares_of(open.a, open.b, MOST_LOOKED_AT, SQUARE).unwrap_or_default() {
             if let Some(list) = edges.squares.get(&square) {
                 partners.extend(list.iter().copied().filter(|other| *other > index));
             }
@@ -963,30 +1042,32 @@ pub struct Survey {
     pub in_slits: u32,
     /// Of them, those that border a hole too wide to be a slit.
     pub in_wide_holes: u32,
+    /// Open edges over a road that were not looked at, and are not among
+    /// `open` ([`Candidates::unseen`]).
+    pub unseen: u32,
 }
 
 /// Counts how the open edges of `shape` over roads are taken (see
 /// [`Survey`]).
 #[must_use]
 pub fn survey(shape: &NavmeshShape, roads: &Roads) -> Survey {
-    let open = if roads.is_empty() || !matches!(shape.place, Place::Exterior { .. }) {
-        0
-    } else {
-        Edges::of(shape, roads).open.len()
-    };
+    if roads.is_empty() || !matches!(shape.place, Place::Exterior { .. }) {
+        return Survey::default();
+    }
+    let edges = Edges::of(shape, roads);
     let (mut in_slits, mut in_wide_holes) = (0usize, 0usize);
-    for slit in candidates(shape, roads) {
+    for slit in slits_of(shape, &edges, roads) {
         if slit.laid.is_empty() {
             in_wide_holes += slit.claims.len();
         } else {
             in_slits += slit.claims.len();
         }
     }
-    let count = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
     Survey {
-        open: count(open),
+        open: count(edges.open.len()),
         in_slits: count(in_slits),
         in_wide_holes: count(in_wide_holes),
+        unseen: count(edges.unseen),
     }
 }
 
@@ -1005,16 +1086,27 @@ fn boxes(shape: &NavmeshShape) -> Boxes {
         .collect()
 }
 
+/// Points spread over a triangle, seen from above, [`SAMPLE`] apart, but
+/// for a triangle that would need more than [`MOST_POINTS`] of them, where
+/// they lie further apart ([`tested_closely`] tells). A triangle with no
+/// side longer than [`SIDE_STEPS`] steps is sampled by its sides, a longer
+/// one by its area, so that a long thin one costs what its area does and
+/// not the square of its length.
+fn samples(corners: &[Point; 3]) -> Vec<[f64; 2]> {
+    let longest = longest_side(corners);
+    if longest <= SIDE_STEPS * SAMPLE {
+        by_sides(corners, (longest / SAMPLE).ceil().max(1.0))
+    } else {
+        spread(corners, spacing_of(corners))
+    }
+}
+
 // a, b, c are the corners; u, v, w the shares of them.
 #[allow(clippy::many_single_char_names)]
-/// Points spread over a triangle, seen from above: at most [`SAMPLE`] apart
-/// along its sides, but for a triangle that [`tested_closely`] says is too
-/// long for that.
-fn samples(corners: &[Point; 3]) -> Vec<[f64; 2]> {
+/// The points of a triangle at every share of `steps` along two sides: as
+/// far apart along each side as the side is long by `steps`.
+fn by_sides(corners: &[Point; 3], steps: f64) -> Vec<[f64; 2]> {
     let [a, b, c] = *corners;
-    let steps = (longest_side(corners) / SAMPLE)
-        .ceil()
-        .clamp(1.0, MOST_STEPS);
     let whole = steps_to_whole(steps);
     let mut points = Vec::new();
     for along in 0..=whole {
@@ -1039,17 +1131,123 @@ fn longest_side(corners: &[Point; 3]) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// How many points [`spread`] makes of a triangle at most, `spacing` apart:
+/// its area in squares of the spacing, half its outline for the points of
+/// the grid along it and its outline for the points on its sides (the one
+/// and a half outlines of [`measures`]), and its corners.
+fn most_points(corners: &[Point; 3], spacing: f64) -> f64 {
+    let (area, outline) = measures(corners);
+    area / (spacing * spacing) + outline / spacing + 4.0
+}
+
+/// The area of a triangle seen from above, and one and a half times its
+/// outline: what the number of its points grows with.
+fn measures(corners: &[Point; 3]) -> (f64, f64) {
+    let [a, b, c] = *corners;
+    (
+        orient(a, b, c).abs() / 2.0,
+        1.5 * (flat(a, b) + flat(b, c) + flat(c, a)),
+    )
+}
+
+/// How far apart the points of a triangle sampled by its area lie:
+/// [`SAMPLE`], or as much more as keeps them to [`MOST_POINTS`].
+fn spacing_of(corners: &[Point; 3]) -> f64 {
+    if most_points(corners, SAMPLE) <= MOST_POINTS {
+        return SAMPLE;
+    }
+    // The spacing at which [`most_points`] is the most allowed: with u for
+    // one by the spacing, area * u * u + outline * u = room.
+    let (area, outline) = measures(corners);
+    let room = MOST_POINTS - 4.0;
+    let per_unit = if area < 1e-9 {
+        room / outline
+    } else {
+        ((outline * outline + 4.0 * area * room).sqrt() - outline) / (2.0 * area)
+    };
+    if per_unit.is_finite() && per_unit > 0.0 {
+        (1.0 / per_unit).max(SAMPLE)
+    } else {
+        f64::INFINITY
+    }
+}
+
+/// Points over a triangle, seen from above, no point of it further than
+/// about `spacing` from one of them: its corners, its sides at most
+/// `spacing` apart, and every point within it of the grid of the world that
+/// has `spacing` between its lines. Only the corners where a number is not
+/// one.
+fn spread(corners: &[Point; 3], spacing: f64) -> Vec<[f64; 2]> {
+    let [a, b, c] = *corners;
+    let mut points = vec![[a[0], a[1]], [b[0], b[1]], [c[0], c[1]]];
+    let finite = corners
+        .iter()
+        .all(|corner| corner[0].is_finite() && corner[1].is_finite());
+    if !finite || !spacing.is_finite() || spacing <= 0.0 {
+        return points;
+    }
+    let sides = [(a, b), (b, c), (c, a)];
+    for (from, to) in sides {
+        let steps = (flat(from, to) / spacing).ceil();
+        let mut step = 1.0;
+        while step < steps {
+            let along = step / steps;
+            points.push([
+                from[0] + (to[0] - from[0]) * along,
+                from[1] + (to[1] - from[1]) * along,
+            ]);
+            step += 1.0;
+        }
+    }
+    let south = a[1].min(b[1]).min(c[1]);
+    let north = a[1].max(b[1]).max(c[1]);
+    let mut line = (south / spacing).ceil();
+    while line * spacing <= north {
+        let north_of = line * spacing;
+        // Where the line enters and leaves the triangle.
+        let (mut west, mut east) = (f64::MAX, f64::MIN);
+        for (from, to) in sides {
+            let (low, high) = if from[1] <= to[1] {
+                (from, to)
+            } else {
+                (to, from)
+            };
+            if north_of < low[1] || north_of > high[1] {
+                continue;
+            }
+            let rise = high[1] - low[1];
+            let ends = if rise < 1e-9 {
+                [low[0], high[0]]
+            } else {
+                let crossing = low[0] + (high[0] - low[0]) * (north_of - low[1]) / rise;
+                [crossing, crossing]
+            };
+            west = west.min(ends[0]).min(ends[1]);
+            east = east.max(ends[0]).max(ends[1]);
+        }
+        let mut column = (west / spacing).ceil();
+        while column * spacing <= east {
+            points.push([column * spacing, north_of]);
+            column += 1.0;
+        }
+        line += 1.0;
+    }
+    points
+}
+
 /// Whether the points of [`samples`] lie no further apart than [`SAMPLE`]
-/// over this triangle: not where a side is longer than [`MOST_STEPS`] steps
-/// of it.
+/// over this triangle: not where a side is longer than [`LONGEST_SIDE`], nor
+/// where it would take more than [`MOST_POINTS`] of them.
 fn tested_closely(corners: &[Point; 3]) -> bool {
-    longest_side(corners) <= MOST_STEPS * SAMPLE
+    let longest = longest_side(corners);
+    longest <= SIDE_STEPS * SAMPLE
+        || (longest <= LONGEST_SIDE && most_points(corners, SAMPLE) <= MOST_POINTS)
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn steps_to_whole(steps: f64) -> u32 {
-    // Between 1 and MOST_STEPS.
-    steps as u32
+    // Between 1 and SIDE_STEPS.
+    steps.clamp(1.0, SIDE_STEPS) as u32
 }
 
 /// Whether a triangle of the mesh lies over one of the triangles `laid`.
@@ -1088,12 +1286,23 @@ pub struct Found {
     pub left: Left,
     /// The middle of each hole that stays open, to show where.
     pub left_at: Vec<[f64; 3]>,
+    /// Of the slits counted as blocked, how many were left because a
+    /// triangle in them could not be tested closely for water and land: a
+    /// side longer than a cell's, or more points to test than are tested.
+    pub untested: u32,
+    /// Open edges over a road that were not looked at
+    /// ([`Candidates::unseen`]): holes there are in none of the counts.
+    pub unseen: u32,
 }
 
 /// Tells which of `candidates` are closed and why the others are not.
 #[must_use]
-pub fn decide(shape: &NavmeshShape, mut candidates: Vec<Slit>, context: &Context<'_>) -> Found {
-    let mut found = Found::default();
+pub fn decide(shape: &NavmeshShape, candidates: Candidates, context: &Context<'_>) -> Found {
+    let mut found = Found {
+        unseen: candidates.unseen,
+        ..Found::default()
+    };
+    let mut candidates = candidates.slits;
     let Place::Exterior { worldspace } = &shape.place else {
         return found;
     };
@@ -1139,12 +1348,22 @@ pub fn decide(shape: &NavmeshShape, mut candidates: Vec<Slit>, context: &Context
             found.left_at.push(slit.middle);
             continue;
         }
-        if !walkable(&slit, &ground, worldspace, &solid, &points)
+        // Nothing is laid where the points lie too far apart to find water
+        // or missing land between them.
+        let close = slit
+            .laid
+            .iter()
+            .all(|laying| tested_closely(&laying.corners));
+        if !close
+            || !walkable(&slit, &ground, worldspace, &solid, &points)
             || slit
                 .laid
                 .iter()
                 .any(|laying| taken.iter().any(|other| lies_over(&laying.corners, other)))
         {
+            if !close {
+                found.untested = found.untested.saturating_add(1);
+            }
             found.left.blocked += 1;
             found.left_at.push(slit.middle);
             continue;
@@ -1203,8 +1422,8 @@ fn near_anchor(slit: &Slit, anchors: &[Anchor], of: impl Fn(AnchorKind) -> bool)
 /// paths are laid, near the land, with nothing solid on it. Where the land
 /// was not read under one of `points` (the places the slit was tried at) or
 /// under a new triangle, it is not: nothing is laid over land nobody knows.
-/// Nor is it where a new triangle is too long for `points` to lie close
-/// enough to find water or missing land between them ([`tested_closely`]).
+/// Whether `points` lie close enough to find that is the caller's to check
+/// ([`tested_closely`]).
 fn walkable(
     slit: &Slit,
     ground: &Ground<'_>,
@@ -1215,10 +1434,6 @@ fn walkable(
     if points
         .iter()
         .any(|point| ground.height(world, point[0], point[1]).is_none())
-        || !slit
-            .laid
-            .iter()
-            .all(|laying| tested_closely(&laying.corners))
     {
         return false;
     }
@@ -2028,6 +2243,246 @@ mod tests {
         let mut after = shape.clone();
         assert_eq!(lay(&mut after, &BTreeSet::new(), &found.closed).len(), 4);
         assert_eq!(components(&after), 1);
+    }
+
+    /// Strips 150 units wide and `long` units long from south to north, side
+    /// by side with `gap` units between them, over level, dry land that is
+    /// road.
+    fn strips(count: i32, long: i32, gap: i32) -> (NavmeshShape, Roads, Vec<GroundCell>) {
+        let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
+        for index in 0..count {
+            let west = index * (150 + gap);
+            let first = u32::try_from(index * 4).unwrap();
+            vertices.extend([
+                [west, 0, 0],
+                [west + 150, 0, 0],
+                [west + 150, long, 0],
+                [west, long, 0],
+            ]);
+            triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
+        }
+        let shape = mesh(vertices, triangles);
+        let mut roads = Roads::new();
+        let mut ground = Vec::new();
+        for x in 0..2 {
+            for y in 0..2 {
+                roads.insert((x, y), vec![255; POINTS * POINTS]);
+                ground.push(GroundCell {
+                    worldspace: world(),
+                    x,
+                    y,
+                    heights: vec![0; POINTS * POINTS],
+                    water: None,
+                });
+            }
+        }
+        (shape, roads, ground)
+    }
+
+    #[test]
+    fn many_long_slits_side_by_side_are_closed() {
+        // The large case the cost of sampling was measured on: twenty
+        // strips nearly a cell long.
+        let (shape, roads, ground) = strips(20, 4000, 100);
+        let found = run(&shape, &roads, &ground, &[]);
+        assert_eq!(found.closed.len(), 19);
+        assert_eq!(found.left, Left::default());
+        assert_eq!((found.untested, found.unseen), (0, 0));
+    }
+
+    /// Whether `point` lies in the triangle, seen from above.
+    fn within(corners: &[Point; 3], point: [f64; 2]) -> bool {
+        let at = [point[0], point[1], 0.0];
+        let turns = [
+            orient(corners[0], corners[1], at),
+            orient(corners[1], corners[2], at),
+            orient(corners[2], corners[0], at),
+        ];
+        turns.iter().all(|turn| *turn >= -1e-6) || turns.iter().all(|turn| *turn <= 1e-6)
+    }
+
+    #[test]
+    fn a_long_thin_triangle_costs_its_area_and_not_the_square_of_its_length() {
+        for corners in [
+            [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [0.0, 160.0, 0.0]],
+            [
+                [-37.0, 11.0, 0.0],
+                [2900.0, 2800.0, 0.0],
+                [-150.0, 130.0, 0.0],
+            ],
+            [[5.0, -3.0, 0.0], [9.0, 4000.0, 0.0], [120.0, 2000.0, 0.0]],
+        ] {
+            let points = samples(&corners);
+            // 128 steps along every side made 8,385 points of each.
+            assert!(points.len() < 1000, "{}", points.len());
+            assert!(tested_closely(&corners));
+            assert!(points.iter().all(|point| within(&corners, *point)));
+            // No spot of the triangle lies further than a step from a point.
+            let (low, high) = footprint(&corners);
+            let mut x = low[0];
+            while x <= high[0] {
+                let mut y = low[1];
+                while y <= high[1] {
+                    if within(&corners, [x, y]) {
+                        let near = points
+                            .iter()
+                            .map(|point| (point[0] - x).hypot(point[1] - y))
+                            .fold(f64::MAX, f64::min);
+                        assert!(near <= SAMPLE, "{near} at {x}, {y}");
+                    }
+                    y += 7.0;
+                }
+                x += 7.0;
+            }
+        }
+    }
+
+    #[test]
+    fn a_triangle_of_too_many_points_is_sampled_more_widely_and_said_so() {
+        // Sides as long as a cell and as wide: 8,000 points at every step.
+        let corners = [[0.0, 0.0, 0.0], [4096.0, 0.0, 0.0], [0.0, 4096.0, 0.0]];
+        assert!(!tested_closely(&corners));
+        let points = samples(&corners);
+        assert!(points.len() > 1000, "{}", points.len());
+        #[allow(clippy::cast_precision_loss)]
+        let count = points.len() as f64;
+        assert!(count <= MOST_POINTS + 4.0, "{count}");
+        // Numbers that are none give the corners and no endless walk.
+        let broken = [
+            [0.0, 0.0, 0.0],
+            [f64::NAN, 0.0, 0.0],
+            [0.0, f64::INFINITY, 0.0],
+        ];
+        assert_eq!(spread(&broken, SAMPLE).len(), 3);
+        assert_eq!(spread(&corners, 0.0).len(), 3);
+    }
+
+    #[test]
+    fn a_small_pocket_of_water_in_a_long_slit_is_found() {
+        // Two blocks 3,000 long with a slit of 100 between them; the land
+        // dips under the water at one point of it, some 50 units across.
+        // Points 125 units apart (24 steps along the slit) could step over
+        // that.
+        let shape = mesh(
+            vec![
+                [0, 0, 0],
+                [1000, 0, 0],
+                [1000, 3000, 0],
+                [0, 3000, 0],
+                [1100, 0, 0],
+                [2100, 0, 0],
+                [2100, 3000, 0],
+                [1100, 3000, 0],
+            ],
+            vec![[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]],
+        );
+        let mut heights = vec![0; POINTS * POINTS];
+        // The point of the land at 1,024 east and 1,472 north.
+        heights[11 * POINTS + 8] = -50;
+        let ground = vec![GroundCell {
+            worldspace: world(),
+            x: 0,
+            y: 0,
+            heights,
+            water: Some(-40),
+        }];
+        let dry = run(&shape, &road(), &land(Some(-40)), &[]);
+        assert_eq!(dry.closed.len(), 1, "{:?}", dry.left);
+        let found = run(&shape, &road(), &ground, &[]);
+        assert!(found.closed.is_empty());
+        assert_eq!(
+            found.left,
+            Left {
+                water: 1,
+                ..Left::default()
+            }
+        );
+    }
+
+    #[test]
+    fn open_edges_beyond_the_most_looked_at_are_counted() {
+        // Small triangles 8,192 units apart along a line, each with three
+        // open edges over a road: more edges than are looked at.
+        let triangles = MOST_EDGES / 3 + 100;
+        let mut vertices = Vec::new();
+        let mut corners = Vec::new();
+        let mut roads = Roads::new();
+        for index in 0..triangles {
+            let west = i32::try_from(index).unwrap() * 8192;
+            let first = u32::try_from(index * 3).unwrap();
+            vertices.extend([[west, 0, 0], [west + 40, 0, 0], [west, 40, 0]]);
+            corners.push([first, first + 1, first + 2]);
+            roads.insert(
+                (i32::try_from(index).unwrap() * 2, 0),
+                vec![255; POINTS * POINTS],
+            );
+        }
+        let shape = mesh_of_loose_triangles(vertices, corners);
+        let edges = Edges::of(&shape, &roads);
+        assert_eq!(edges.open.len(), MOST_EDGES);
+        assert_eq!(edges.unseen, 300);
+        let found = candidates(&shape, &roads);
+        assert_eq!(found.unseen, 300);
+        assert!(!found.is_empty());
+        assert_eq!(survey(&shape, &roads).unseen, 300);
+        let decided = decide(
+            &shape,
+            found,
+            &Context {
+                ground: &[],
+                solids: &[],
+                anchors: &[],
+            },
+        );
+        assert_eq!(decided.unseen, 300);
+    }
+
+    /// A mesh of triangles none of which shares an edge with another.
+    fn mesh_of_loose_triangles(vertices: Vec<[i32; 3]>, triangles: Vec<[u32; 3]>) -> NavmeshShape {
+        let mut shape = mesh(Vec::new(), Vec::new());
+        shape.edges = vec![[Beyond::Nothing, Beyond::Nothing, Beyond::Nothing]; triangles.len()];
+        shape.vertices = vertices;
+        shape.triangles = triangles;
+        shape
+    }
+
+    #[test]
+    fn an_open_edge_too_long_to_sort_is_counted_and_not_half_looked_at() {
+        // A strip 20,000 units long beside a short one: the squares around
+        // its long edges are more than are listed.
+        let shape = mesh(
+            vec![
+                [0, 0, 0],
+                [1000, 0, 0],
+                [1000, 20_000, 0],
+                [0, 20_000, 0],
+                [1100, 0, 0],
+                [2100, 0, 0],
+                [2100, 500, 0],
+                [1100, 500, 0],
+            ],
+            vec![[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]],
+        );
+        let mut roads = Roads::new();
+        for y in 0..5 {
+            roads.insert((0, y), vec![255; POINTS * POINTS]);
+        }
+        assert!(squares_of([0.0; 3], [0.0, 20_000.0, 0.0], 0.0, POINT_SQUARE).is_none());
+        assert_eq!(
+            squares_of([0.0; 3], [600.0, 300.0, 0.0], 0.0, POINT_SQUARE).map(|list| list.len()),
+            Some(6)
+        );
+        let found = candidates(&shape, &roads);
+        // The two long sides of the long strip.
+        assert_eq!(found.unseen, 2);
+        // Nothing is joined to an edge that was not looked at.
+        assert!(
+            found
+                .slits
+                .iter()
+                .all(|slit| slit.triangles().is_empty()
+                    || !slit.sides().iter().any(|side| *side < 2))
+        );
     }
 
     use proptest::prelude::*;

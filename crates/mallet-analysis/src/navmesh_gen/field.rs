@@ -30,7 +30,11 @@ pub(crate) const DIRECTIONS: [(i64, i64); 4] = [(-1, 0), (0, 1), (1, 0), (0, -1)
 /// at its frame, a column or two beside the first floor erosion leaves.
 pub(crate) const SEED_WINDOW: i64 = 3;
 
-/// One floor of a column.
+/// One floor of a column. Its heights are height units of the heightfield,
+/// from 0 to at most half of what an `i32` holds ([`Heightfield::unit`]),
+/// and [`SKY`] for no ceiling, so that the difference of two of them is a
+/// number an `i32` holds; the differences are taken saturating all the same,
+/// so that a floor made otherwise is no overflow.
 #[allow(clippy::struct_field_names)]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Floor {
@@ -112,7 +116,7 @@ impl Floors {
                         continue;
                     }
                     let ceiling = spans.get(index + 1).map_or(SKY, |next| next.min);
-                    if ceiling - span.max < agent {
+                    if ceiling.saturating_sub(span.max) < agent {
                         continue;
                     }
                     floors.all.push(Floor {
@@ -199,7 +203,9 @@ impl Floors {
         seeds: &[[f64; 3]],
     ) -> Vec<bool> {
         let mut left_out = vec![false; self.all.len()];
-        if settings.wood_share <= 0.0 {
+        // A share for every floor, or no floor is judged: shares for a part
+        // of the floors would leave the rest in without a word.
+        if settings.wood_share <= 0.0 || shares.len() != self.all.len() {
             return left_out;
         }
         for ((floor, share), out) in self.all.iter_mut().zip(shares).zip(&mut left_out) {
@@ -353,8 +359,11 @@ impl Floors {
             };
             let mut best: Option<(i32, u32)> = None;
             for (other, number) in column.iter().zip(first..) {
-                let room = floor.ceiling.min(other.ceiling) - floor.floor.max(other.floor);
-                let off = (other.floor - floor.floor).abs();
+                let room = floor
+                    .ceiling
+                    .min(other.ceiling)
+                    .saturating_sub(floor.floor.max(other.floor));
+                let off = apart(other.floor, floor.floor);
                 if other.alive
                     && off <= climb
                     && room >= agent
@@ -541,9 +550,12 @@ impl Floors {
             (cell_number(x / side), cell_number(y / side))
         };
         let cells: Vec<(i32, i32)> = self.all.iter().map(cell_of).collect();
-        // How many floors lie below each floor in its column.
-        let mut layers: Vec<u8> = Vec::with_capacity(self.all.len());
-        let mut below = 0u8;
+        // How many floors lie below each floor in its column. A column of a
+        // tall heightfield can hold more floors than a byte counts, and
+        // floors that shared the last number would be taken in the order of
+        // their numbers, not of their heights.
+        let mut layers: Vec<u32> = Vec::with_capacity(self.all.len());
+        let mut below = 0u32;
         let mut column = (i64::MIN, i64::MIN);
         for floor in &self.all {
             if (floor.x, floor.y) != column {
@@ -553,12 +565,18 @@ impl Floors {
             layers.push(below);
             below = below.saturating_add(1);
         }
-        let layer_of = |number: usize| layers.get(number).copied().unwrap_or(u8::MAX);
+        let place = |layer: u32| usize::try_from(layer).unwrap_or(usize::MAX);
+        let layer_of = |number: usize| layers.get(number).copied().map_or(usize::MAX, place);
         // The floors by layer, the lowest first, by number within a layer.
-        let most_layers = layers.iter().copied().max().map_or(0, usize::from) + 1;
-        let mut start_of = vec![0usize; most_layers + 1];
+        let most_layers = layers
+            .iter()
+            .copied()
+            .max()
+            .map_or(0, place)
+            .saturating_add(1);
+        let mut start_of = vec![0usize; most_layers.saturating_add(1)];
         for layer in &layers {
-            if let Some(slot) = start_of.get_mut(usize::from(*layer) + 1) {
+            if let Some(slot) = start_of.get_mut(place(*layer).saturating_add(1)) {
                 *slot += 1;
             }
         }
@@ -570,7 +588,7 @@ impl Floors {
         }
         let mut order = vec![0usize; self.all.len()];
         for (number, layer) in layers.iter().enumerate() {
-            if let Some(next) = start_of.get_mut(usize::from(*layer))
+            if let Some(next) = start_of.get_mut(place(*layer))
                 && let Some(slot) = order.get_mut(*next)
             {
                 *slot = number;
@@ -599,7 +617,7 @@ impl Floors {
             let cell = cells.get(start).copied().unwrap_or((0, 0));
             // Lower floors first: what lies on the ground is one region, the
             // floors over it are others.
-            let mut lowest = usize::from(layer_of(start));
+            let mut lowest = layer_of(start);
             let mut size = 0usize;
             if let Some(floor) = self.all.get_mut(start) {
                 floor.region = next;
@@ -614,7 +632,7 @@ impl Floors {
                 while waiting
                     .get(lowest)
                     .is_some_and(std::collections::VecDeque::is_empty)
-                    && lowest + 1 < waiting.len()
+                    && lowest.saturating_add(1) < waiting.len()
                 {
                     lowest += 1;
                 }
@@ -645,7 +663,7 @@ impl Floors {
                         if let Some(slot) = owner.get_mut(column_of(other)) {
                             *slot = next;
                         }
-                        let layer = usize::from(layer_of(neighbour));
+                        let layer = layer_of(neighbour);
                         if let Some(queue) = waiting.get_mut(layer) {
                             queue.push_back(neighbour);
                         }
@@ -675,7 +693,7 @@ impl Floors {
                     let found: Vec<u32> = self
                         .column(column + dx, row + dy)
                         .iter()
-                        .filter(|floor| floor.alive && (floor.floor - unit).abs() <= reach)
+                        .filter(|floor| floor.alive && apart(floor.floor, unit) <= reach)
                         .map(|floor| floor.region)
                         .collect();
                     for region in found {
@@ -796,6 +814,11 @@ impl Floors {
         let region = self.get(floor)?.region;
         usize::try_from(region).ok()?.checked_sub(1)
     }
+}
+
+/// How far apart two heights lie, in height units, saturating.
+pub(crate) fn apart(a: i32, b: i32) -> i32 {
+    i32::try_from(a.abs_diff(b)).unwrap_or(i32::MAX)
 }
 
 /// A float rounded up to a whole number, not below 0.

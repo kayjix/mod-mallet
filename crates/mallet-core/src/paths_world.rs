@@ -370,6 +370,12 @@ pub struct SlitCount {
     /// How many are left because something solid stands there, the floor is
     /// steep or far from the land, or other paths lie over it.
     pub left_blocked: u32,
+    /// How many open edges of the paths over roads were not looked at at
+    /// all, because one mesh has more of them than are looked at or the
+    /// edge is too long: a hole at one of them is neither closed nor in the
+    /// counts above.
+    #[serde(default)]
+    pub unseen_edges: u32,
     /// The triangles that close the slits, to draw (at most a few hundred).
     #[serde(default)]
     pub laid: Vec<[[i32; 3]; 3]>,
