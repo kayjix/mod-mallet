@@ -188,6 +188,7 @@ fn a_wall_a_mod_placed_on_the_games_paths_is_told() {
     );
     assert_eq!(finding.args.get("count"), Some(&ArgValue::Number(1)));
     assert_eq!(finding.args.get("objects"), Some(&ArgValue::Number(1)));
+    assert_eq!(finding.args.get("unmeasured"), Some(&ArgValue::Number(0)));
     assert_eq!(
         finding.args.get("places"),
         Some(&ArgValue::Text(INN.to_owned()))
@@ -244,6 +245,18 @@ fn a_thing_too_large_to_measure_is_told_as_not_measured() {
     assert_eq!(place.blocked, 0);
     assert_eq!(place.ground_square_metres, 0);
     assert_eq!(place.objects.len(), 1);
+
+    // The finding says so too: its square metres leave the thing out.
+    let findings: Vec<Finding> = run_all(&context)
+        .into_iter()
+        .filter(|finding| finding.kind == "navmeshes.objects-without-paths")
+        .collect();
+    assert_eq!(findings.len(), 1);
+    assert_eq!(
+        findings[0].args.get("unmeasured"),
+        Some(&ArgValue::Number(1))
+    );
+    assert_eq!(findings[0].args.get("metres"), Some(&ArgValue::Number(0)));
 }
 
 #[test]

@@ -1162,6 +1162,19 @@
           ]
         },
         {
+          "description": "What stands around the earlier mod's own paths could not be read in\nfull (unreadable, too many objects or too wide a stretch): whether\nthey would run through something is not known.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "objects-not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "The earlier mod's own paths would not meet the winner's anywhere.",
           "type": "object",
           "properties": {

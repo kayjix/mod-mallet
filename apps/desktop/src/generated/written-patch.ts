@@ -94,6 +94,13 @@ export interface PathProof {
    */
   newlyLost: number;
   /**
+   * Whether the places characters walk to could be compared at all.
+   * Where not (the plugin could not be read back with the setup, or no
+   * mod's version of the mesh was found to compare with), the three
+   * fields above say nothing, and the repair is not proven.
+   */
+  reachChecked?: boolean;
+  /**
    * The lost places characters reach with the plugin of paths.
    */
   restored: LostPlace[];

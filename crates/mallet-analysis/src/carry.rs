@@ -52,7 +52,14 @@ pub enum Support {
 pub struct Surfaces {
     triangles: Vec<(Triangle, bool)>,
     squares: HashMap<(i64, i64), Vec<usize>>,
+    /// Triangles spanning more than [`MOST_SQUARES`] each way: asked for
+    /// every foot point, so that a big floor or deck still carries.
+    wide: Vec<usize>,
 }
+
+/// How many squares a triangle may span each way and still be sorted into
+/// them; a wider one would fill the table and is kept in a list of its own.
+const MOST_SQUARES: i64 = 64;
 
 #[allow(clippy::cast_possible_truncation)]
 fn square_of(value: f64) -> i64 {
@@ -87,8 +94,10 @@ impl Surfaces {
                 square_of(xs.into_iter().fold(f64::MIN, f64::max)),
                 square_of(ys.into_iter().fold(f64::MIN, f64::max)),
             );
-            // A pathological triangle must not fill the table.
-            if (high.0 - low.0) > 64 || (high.1 - low.1) > 64 {
+            // A very wide triangle must not fill the table, and must not
+            // be forgotten either.
+            if (high.0 - low.0) > MOST_SQUARES || (high.1 - low.1) > MOST_SQUARES {
+                self.wide.push(at);
                 continue;
             }
             for x in low.0..=high.0 {
@@ -126,13 +135,12 @@ impl Surfaces {
         if let Some(land) = land {
             offer(land, false);
         }
-        if let Some(near) = self.squares.get(&(square_of(x), square_of(y))) {
-            for &at in near {
-                if let Some((triangle, moved)) = self.triangles.get(at)
-                    && let Some(height) = height_at(triangle, x, y)
-                {
-                    offer(height, *moved);
-                }
+        let near = self.squares.get(&(square_of(x), square_of(y)));
+        for &at in near.into_iter().flatten().chain(&self.wide) {
+            if let Some((triangle, moved)) = self.triangles.get(at)
+                && let Some(height) = height_at(triangle, x, y)
+            {
+                offer(height, *moved);
             }
         }
         match best {
@@ -249,6 +257,21 @@ mod tests {
         // beside it: the wall is moved, the ground is land.
         surfaces.add(slab(0.0, 0.0, 400.0, 20.0, 300.0), true);
         assert!(!surfaces.carries([200.0, 60.0, 0.0], Some(0.0), false));
+    }
+
+    #[test]
+    fn a_deck_of_two_very_wide_triangles_still_carries() {
+        // 20,000 units across: more squares than a triangle is sorted
+        // into, so it is kept in the list every foot point asks.
+        let mut surfaces = Surfaces::new();
+        surfaces.add(slab(0.0, 0.0, 20_000.0, 20_000.0, 100.0), true);
+        assert_eq!(surfaces.wide.len(), 2);
+        assert!(surfaces.carries([15_000.0, 3_000.0, 110.0], None, false));
+        assert!(surfaces.carries([3_000.0, 15_000.0, 110.0], None, false));
+        // Beside it nothing carries, and a wide surface that stays keeps.
+        assert!(!surfaces.carries([25_000.0, 3_000.0, 110.0], None, false));
+        surfaces.add(slab(0.0, 0.0, 20_000.0, 20_000.0, 105.0), false);
+        assert!(!surfaces.carries([15_000.0, 3_000.0, 110.0], None, false));
     }
 
     #[test]

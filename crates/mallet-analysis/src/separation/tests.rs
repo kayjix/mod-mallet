@@ -612,3 +612,29 @@ fn a_thing_with_a_move_of_its_own_and_a_move_that_moves_nothing_carry_nothing() 
     // Nor one of something the scene does not hold.
     assert!(carried_moves(&scene, &[moved_by("elsewhere", 99, [10, 0, 0], 0)]).is_empty());
 }
+
+#[test]
+fn rings_held_to_one_distance_are_tried_once() {
+    // A tiny group: every ring but the first is held to the least
+    // distance, a huge one has its outer rings held to the greatest.
+    for extent in [10.0, 300.0, 1_000.0, 20_000.0] {
+        let found = candidates(extent);
+        let mut seen: Vec<([i64; 2], i32)> = found
+            .iter()
+            .map(|candidate| {
+                (
+                    candidate.shift.map(|value| value.round() as i64),
+                    candidate.degrees,
+                )
+            })
+            .collect();
+        let all = seen.len();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), all, "a place twice for an extent of {extent}");
+    }
+    // One ring of sixteen directions and eight turns, and the turns in place.
+    assert_eq!(candidates(10.0).len(), 7 + 16 * 8);
+    // Nothing is lost where the rings differ.
+    assert_eq!(candidates(1_000.0).len(), 7 + 9 * 16 * 8);
+}

@@ -53,6 +53,7 @@ import {
   isProven,
   openOffers,
   type PathChecks,
+  reachChecked,
   tickedInAdvance,
   usePathChecks,
   useProof,
@@ -1627,9 +1628,11 @@ function proofLine(proof: PathProof, t: PathsBetweenTexts): string {
     ? "not-written"
     : !proof.asPlanned
       ? "not-as-planned"
-      : proof.newlyLost > 0
-        ? "loses"
-        : "nothing";
+      : !reachChecked(proof)
+        ? "not-checked"
+        : proof.newlyLost > 0
+          ? "loses"
+          : "nothing";
   return t.proofFailed(why, proof.newlyLost);
 }
 

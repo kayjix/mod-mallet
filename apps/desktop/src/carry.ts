@@ -61,6 +61,8 @@ const squareOf = (value: number) => Math.floor(value / SQUARE);
 export class Surfaces {
   private readonly triangles: { triangle: Triangle; moved: boolean }[] = [];
   private readonly squares = new Map<string, number[]>();
+  /** Triangles spanning more than 64 squares each way: asked for every foot point. */
+  private readonly wide: number[] = [];
 
   /** Adds the triangles of one model as placed in the world; `moved` says whether it goes with the group. */
   add(triangles: Iterable<Triangle>, moved: boolean): void {
@@ -76,8 +78,9 @@ export class Surfaces {
       const x1 = squareOf(Math.max(...xs));
       const y0 = squareOf(Math.min(...ys));
       const y1 = squareOf(Math.max(...ys));
-      // A pathological triangle must not fill the table.
+      // A very wide triangle must not fill the table, and must not be forgotten either.
       if (x1 - x0 > 64 || y1 - y0 > 64) {
+        this.wide.push(at);
         continue;
       }
       for (let x = x0; x <= x1; x++) {
@@ -116,7 +119,8 @@ export class Surfaces {
     if (land !== null) {
       offer(land, false);
     }
-    for (const at of this.squares.get(`${squareOf(x)},${squareOf(y)}`) ?? []) {
+    const near = this.squares.get(`${squareOf(x)},${squareOf(y)}`) ?? [];
+    for (const at of [...near, ...this.wide]) {
       const entry = this.triangles[at];
       const height = entry === undefined ? null : heightAt(entry.triangle, x, y);
       if (entry !== undefined && height !== null) {

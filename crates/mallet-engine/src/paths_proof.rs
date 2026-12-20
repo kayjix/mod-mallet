@@ -34,9 +34,10 @@ const CELL: i32 = 4096;
 /// `scan` describes, and proves each repair between mods of `planned` (the
 /// choice and its meshes as planned) on the paths as written. Repairs
 /// asked for in `asked` that the plugin does not carry are listed as not
-/// written. Empty if the plugin cannot be read back; nothing is written
-/// anywhere but into a folder of its own in the system's temporary folder,
-/// removed again.
+/// written. If the plugin cannot be read back, every repair it carries is
+/// told as not read back as planned ([`unread`]), never as checked;
+/// nothing is written anywhere but into a folder of its own in the system's
+/// temporary folder, removed again.
 pub(crate) fn read_back(
     scan: &ScanOptions,
     own: &str,
@@ -48,19 +49,20 @@ pub(crate) fn read_back(
     let not_written = asked
         .iter()
         .filter(|choice| !planned.iter().any(|(known, _)| known == *choice))
-        .map(|choice| PathProof {
-            navmesh: choice.navmesh.clone(),
-            location: choice.location.clone(),
-            loser: choice.loser.clone(),
-            written: false,
-            as_planned: false,
-            restored: Vec::new(),
-            still_lost: Vec::new(),
-            newly_lost: 0,
-        });
+        .map(blank);
+    if planned.is_empty() {
+        // Nothing of the plugin to read back: only what it does not carry.
+        return not_written.collect();
+    }
     let Some(read) = read_with(scan, own, bytes, planned) else {
-        tracing::warn!(plugin = own, "plugin of paths not read back");
-        return Vec::new();
+        tracing::warn!(
+            plugin = own,
+            repairs = planned.len(),
+            "plugin of paths not read back: its repairs between mods are not proven"
+        );
+        let mut proofs: Vec<PathProof> = planned.iter().map(|(choice, _)| unread(choice)).collect();
+        proofs.extend(not_written);
+        return proofs;
     };
     let mut proofs: Vec<PathProof> = planned
         .iter()
@@ -79,6 +81,32 @@ pub(crate) fn read_back(
         "plugin of paths read back"
     );
     proofs
+}
+
+/// What is told of a repair the plugin carries when the plugin could not
+/// be read back: it did not read back as planned, and nothing was compared.
+/// The caller leaves such a repair out, as one that reads back otherwise.
+fn unread(choice: &PathFixChoice) -> PathProof {
+    PathProof {
+        written: true,
+        ..blank(choice)
+    }
+}
+
+/// The proof of a repair of which nothing is known yet: not written, not
+/// as planned, its places not compared.
+fn blank(choice: &PathFixChoice) -> PathProof {
+    PathProof {
+        navmesh: choice.navmesh.clone(),
+        location: choice.location.clone(),
+        loser: choice.loser.clone(),
+        written: false,
+        as_planned: false,
+        restored: Vec::new(),
+        still_lost: Vec::new(),
+        newly_lost: 0,
+        reach_checked: false,
+    }
 }
 
 /// The paths read with the written plugin.
@@ -343,16 +371,7 @@ fn lost_with(read: &Read, own: &str, meshes: &[String]) -> Vec<String> {
 
 /// What the paths as written do for one repair.
 fn proof_of(read: &Read, own: &str, choice: &PathFixChoice, shapes: &[NavmeshShape]) -> PathProof {
-    let mut proof = PathProof {
-        navmesh: choice.navmesh.clone(),
-        location: choice.location.clone(),
-        loser: choice.loser.clone(),
-        written: false,
-        as_planned: false,
-        restored: Vec::new(),
-        still_lost: Vec::new(),
-        newly_lost: 0,
-    };
+    let mut proof = blank(choice);
     let Some(id) = crate::paths_between::navmesh_id(&choice.navmesh) else {
         return proof;
     };
@@ -409,7 +428,13 @@ fn proof_of(read: &Read, own: &str, choice: &PathFixChoice, shapes: &[NavmeshSha
         .filter(|shape| shape.id == id && !is_paths_plugin(&shape.plugin))
         .collect();
     let neighbours: Vec<&NavmeshShape> = before.iter().filter(|shape| shape.id != id).collect();
+    // No version of a mod to compare with: the meshes read back, but what
+    // they do for the places was not looked at, and the proof says so.
     let Some(winner) = versions.last().copied() else {
+        tracing::warn!(
+            navmesh = choice.navmesh,
+            "no version of the mesh but the plugin of paths': its places are not compared"
+        );
         return proof;
     };
     let builds_on = |plugin: &str, master: &str| read.ancestry.builds_on(plugin, master);
@@ -442,6 +467,7 @@ fn proof_of(read: &Read, own: &str, choice: &PathFixChoice, shapes: &[NavmeshSha
     proof.restored = found.restored;
     proof.still_lost = found.still_lost;
     proof.newly_lost = u32::try_from(found.newly_lost.len()).unwrap_or(u32::MAX);
+    proof.reach_checked = true;
     proof
 }
 
@@ -515,6 +541,83 @@ mod tests {
             ],
             doors: vec![(0, RecordId::new("house.esp", 0x800))],
         }
+    }
+
+    fn choice() -> PathFixChoice {
+        PathFixChoice {
+            navmesh: "skyrim.esm:000010".to_owned(),
+            location: PathLocation::Interior {
+                cell: "Inn".to_owned(),
+            },
+            loser: "House.esp".to_owned(),
+        }
+    }
+
+    const OWN: &str = "Patch - Mod Mallet Paths.esp";
+
+    #[test]
+    fn a_repair_with_no_mods_version_to_compare_with_is_not_told_as_checked() {
+        // Only the plugin of paths has the mesh: it reads back as planned,
+        // and nothing can be said about the places.
+        let mut written = shape();
+        written.plugin = OWN.to_owned();
+        let read = Read {
+            navmeshes: vec![written],
+            destinations: Vec::new(),
+            ancestry: mallet_game_bethesda::area::Ancestry::default(),
+            game: mallet_game_bethesda::Game::SkyrimSe,
+        };
+        let proof = proof_of(&read, OWN, &choice(), &[shape()]);
+        assert!(proof.written && proof.as_planned);
+        assert!(!proof.reach_checked);
+        assert!(!proof.proven());
+
+        // With a mod's version beside it the places are compared.
+        let mut written = shape();
+        written.plugin = OWN.to_owned();
+        let read = Read {
+            navmeshes: vec![shape(), written],
+            destinations: Vec::new(),
+            ancestry: mallet_game_bethesda::area::Ancestry::default(),
+            game: mallet_game_bethesda::Game::SkyrimSe,
+        };
+        let proof = proof_of(&read, OWN, &choice(), &[shape()]);
+        assert!(proof.reach_checked);
+    }
+
+    #[test]
+    fn a_plugin_that_cannot_be_read_back_proves_none_of_its_repairs() {
+        // No game to read: the repair the plugin carries did not read back
+        // as planned (so it is left out), the one it does not carry is not
+        // written, and neither is told as checked.
+        let scan = ScanOptions {
+            game: Some("no-such-game".to_owned()),
+            ..ScanOptions::default()
+        };
+        let other = PathFixChoice {
+            navmesh: "skyrim.esm:000011".to_owned(),
+            ..choice()
+        };
+        let proofs = read_back(
+            &scan,
+            OWN,
+            b"not a plugin",
+            &[(choice(), vec![shape()])],
+            &[choice(), other.clone()],
+        );
+        assert_eq!(proofs.len(), 2);
+        let carried = &proofs[0];
+        assert_eq!(carried.navmesh, choice().navmesh);
+        assert!(carried.written && !carried.as_planned && !carried.reach_checked);
+        let left = &proofs[1];
+        assert_eq!(left.navmesh, other.navmesh);
+        assert!(!left.written && !left.reach_checked);
+        assert!(proofs.iter().all(|proof| !proof.proven()));
+
+        // Nothing carried: only what was asked for and is not there.
+        let proofs = read_back(&scan, OWN, b"", &[], &[other]);
+        assert_eq!(proofs.len(), 1);
+        assert!(!proofs[0].written);
     }
 
     #[test]

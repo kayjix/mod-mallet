@@ -877,15 +877,22 @@ fn whole_i32(value: f64) -> i32 {
 }
 
 /// The places to try: the original place turned in place, then rings
-/// around it.
+/// around it. A small or a very large group has several rings at one
+/// distance once they are held to [`MIN_RING`] and [`MAX_DISTANCE`]; such
+/// a ring is tried once, so that no place is counted or checked twice.
 fn candidates(extent: f64) -> Vec<Candidate> {
     let mut found = Vec::new();
+    let mut rings: Vec<f64> = Vec::new();
     for share in RINGS {
         let distance = if share == 0.0 {
             0.0
         } else {
             (extent * share).clamp(MIN_RING, MAX_DISTANCE)
         };
+        if rings.iter().any(|ring| (ring - distance).abs() < 1.0) {
+            continue;
+        }
+        rings.push(distance);
         let directions = if distance == 0.0 { 1 } else { DIRECTIONS };
         for step in 0..directions {
             let angle = f64::from(step) / f64::from(directions) * std::f64::consts::TAU;

@@ -132,11 +132,8 @@ impl<'a> Around<'a> {
         let Some(winner) = versions.last().copied() else {
             return Diagnosis::unchecked();
         };
-        let neighbours: Vec<&NavmeshShape> = near
-            .iter()
-            .filter_map(|index| shapes.get(*index))
-            .filter(|shape| shape.used && shape.id != *navmesh)
-            .collect();
+        let all: Vec<&NavmeshShape> = near.iter().filter_map(|index| shapes.get(*index)).collect();
+        let neighbours = neighbours_of(&all, navmesh);
         let official = |plugin: &str| {
             self.between
                 .official
@@ -271,15 +268,10 @@ impl<'a> Around<'a> {
             .copied()
             .filter(|shape| shape.id == *navmesh && !is_paths_plugin(&shape.plugin))
             .collect();
-        let mut theirs: BTreeMap<&RecordId, &NavmeshShape> = BTreeMap::new();
-        for shape in all
-            .iter()
-            .filter(|shape| shape.id != *navmesh && !is_paths_plugin(&shape.plugin))
-        {
-            theirs.insert(&shape.id, shape);
-        }
-        let around: Vec<NavmeshShape> = theirs
-            .values()
+        // The same meshes around as the diagnosis takes, each as the game
+        // would use it without the plugin of paths.
+        let around: Vec<NavmeshShape> = neighbours_of(&all, navmesh)
+            .into_iter()
             .map(|shape| NavmeshShape {
                 used: true,
                 ..(*shape).clone()
@@ -596,6 +588,33 @@ impl Proof {
         self.newly_lost.sort();
         self.newly_lost.dedup();
     }
+}
+
+/// The meshes around `navmesh` among `all` (the versions read, in load
+/// order), each as the mods make it: the version the game uses, or, where
+/// that one is Mod Mallet's own plugin of paths, the last one before it. A
+/// mesh none of whose versions the game uses, or that only the plugin of
+/// paths has, is no neighbour. The diagnosis of a mesh and the check of its
+/// repair both take their neighbours from here, so that they are the same.
+fn neighbours_of<'a>(all: &[&'a NavmeshShape], navmesh: &RecordId) -> Vec<&'a NavmeshShape> {
+    let mut chosen: Vec<&'a NavmeshShape> = Vec::new();
+    let mut seen: Vec<&RecordId> = Vec::new();
+    for shape in all.iter().copied().filter(|shape| shape.id != *navmesh) {
+        if seen.contains(&&shape.id) {
+            continue;
+        }
+        seen.push(&shape.id);
+        let versions = || all.iter().copied().filter(|other| other.id == shape.id);
+        let Some(used) = versions().find(|version| version.used) else {
+            continue;
+        };
+        if !is_paths_plugin(&used.plugin) {
+            chosen.push(used);
+        } else if let Some(before) = versions().rfind(|version| !is_paths_plugin(&version.plugin)) {
+            chosen.push(before);
+        }
+    }
+    chosen
 }
 
 /// The versions the game uses in `game` with `after` and `changed` in place

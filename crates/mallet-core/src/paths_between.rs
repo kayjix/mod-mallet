@@ -329,6 +329,10 @@ pub enum PathFixRefusal {
     /// The earlier mod's own paths lie where objects other mods placed now
     /// stand.
     Blocked,
+    /// What stands around the earlier mod's own paths could not be read in
+    /// full (unreadable, too many objects or too wide a stretch): whether
+    /// they would run through something is not known.
+    ObjectsNotRead,
     /// The earlier mod's own paths would not meet the winner's anywhere.
     NotJoined,
     /// The mesh would have more triangles than it can number.
@@ -522,13 +526,29 @@ pub struct PathProof {
     /// How many places characters reach without the plugin and would not
     /// with it.
     pub newly_lost: u32,
+    /// Whether the places characters walk to could be compared at all.
+    /// Where not (the plugin could not be read back with the setup, or no
+    /// mod's version of the mesh was found to compare with), the three
+    /// fields above say nothing, and the repair is not proven.
+    #[serde(default = "checked")]
+    pub reach_checked: bool,
+}
+
+/// What a proof written before the field existed says: it was checked.
+fn checked() -> bool {
+    true
 }
 
 impl PathProof {
-    /// Whether the read-back proves the repair: written as planned,
-    /// something lost reached again, nothing reached today lost.
+    /// Whether the read-back proves the repair: written as planned, the
+    /// places compared, something lost reached again, nothing reached
+    /// today lost.
     pub fn proven(&self) -> bool {
-        self.written && self.as_planned && !self.restored.is_empty() && self.newly_lost == 0
+        self.written
+            && self.as_planned
+            && self.reach_checked
+            && !self.restored.is_empty()
+            && self.newly_lost == 0
     }
 }
 

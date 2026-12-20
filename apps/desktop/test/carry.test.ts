@@ -115,3 +115,11 @@ test("any numbers give an answer", () => {
   );
   assert.equal(typeof surfaces.carries([Number.NaN, 0, 0], 0, true), "boolean");
 });
+
+test("a deck of two very wide triangles still carries", () => {
+  const surfaces = new Surfaces();
+  surfaces.add(slab(0, 0, 20_000, 20_000, 100), true);
+  assert.equal(surfaces.carries([15_000, 3_000, 110], null, false), true);
+  assert.equal(surfaces.carries([3_000, 15_000, 110], null, false), true);
+  assert.equal(surfaces.carries([25_000, 3_000, 110], null, false), false);
+});

@@ -472,11 +472,20 @@ pub const NAVMESHES_PATHS_STACKED: KindInfo = KindInfo {
 /// A mod placed objects that stand on the paths characters walk, or that
 /// carry ground to walk on, without laying paths there itself: the game's
 /// paths run through its walls, and its ground has none (ADR 0118).
+/// `unmeasured` counts the objects too large to measure, whose floor the
+/// square metres leave out.
 pub const NAVMESHES_OBJECTS_WITHOUT_PATHS: KindInfo = KindInfo {
     id: "navmeshes.objects-without-paths",
     severity: Severity::Warning,
     confidence: Confidence::Likely,
-    args: &["plugin", "count", "objects", "metres", "places"],
+    args: &[
+        "plugin",
+        "count",
+        "objects",
+        "metres",
+        "places",
+        "unmeasured",
+    ],
 };
 
 /// The paths of one place are damaged: some triangles lie buried in the

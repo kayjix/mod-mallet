@@ -148,15 +148,6 @@ pub(crate) fn made_seen(
     if mine.is_empty() && within.is_none() {
         return Err(PathBuildRefusal::NotRead);
     }
-    let place = match (&build.location, &cell) {
-        (PathLocation::Exterior { .. }, _) => objects
-            .iter()
-            .find_map(|object| object.world.clone())
-            .map(|worldspace| Place::Exterior { worldspace })
-            .ok_or(PathBuildRefusal::NotRead)?,
-        (PathLocation::Interior { .. }, Some(cell)) => Place::Interior { cell: cell.clone() },
-        (PathLocation::Interior { .. }, None) => return Err(PathBuildRefusal::NotRead),
-    };
     let meshes: BTreeMap<String, ModelMesh> =
         crate::reach::meshes_of(options, &mine).ok_or(PathBuildRefusal::NotRead)?;
     // The region: where the objects in conflict stand and stood.
@@ -201,19 +192,34 @@ pub(crate) fn made_seen(
                 && y >= region.min[1] - margin
                 && y <= region.max[1] + margin
         };
+        // A moved object counts where it stood and where it stands now: one
+        // moved to the region from farther away is in the way there.
         let mut extra: Vec<(PlacedObject, ObjectShape)> = Vec::new();
         for object in &objects {
             let leaves = hidden_ids.contains(&object.id) || moved.contains_key(&object.id);
             if !leaves || conflict.contains(&object.id) {
                 continue;
             }
+            let Some(found) = placed_object(object, cell.as_ref()) else {
+                continue;
+            };
+            let now = moved
+                .get(&found.id)
+                .filter(|_| !hidden_ids.contains(&found.id))
+                .map(|each| after_move(&found, each))
+                .filter(|now| near_by(now.position));
+            let stood = near_by(found.position);
+            if !stood && now.is_none() {
+                continue;
+            }
             let shape = ObjectShape::of(&mut reader, object);
             if shape.model.is_none() && shape.bounds.is_none() {
                 continue;
             }
-            if let Some(found) = placed_object(object, cell.as_ref())
-                && near_by(found.position)
-            {
+            if let Some(now) = now {
+                extra.push((now, shape.clone()));
+            }
+            if stood {
                 extra.push((found, shape));
             }
         }
@@ -238,8 +244,8 @@ pub(crate) fn made_seen(
     };
     // The cells the region reaches and those around them: the paths there.
     let mut around = Around::default();
-    match (&build.location, &place) {
-        (PathLocation::Exterior { world, .. }, Place::Exterior { .. }) => {
+    match (&build.location, &cell) {
+        (PathLocation::Exterior { world, .. }, _) => {
             let cells = around.worlds.entry(world.clone()).or_default();
             for (x, y) in navmesh_repair::cells_of_box(
                 [region.min[0] - 192.0, region.min[1] - 192.0],
@@ -252,12 +258,22 @@ pub(crate) fn made_seen(
                 }
             }
         }
-        (PathLocation::Interior { .. }, Place::Interior { cell }) => {
+        (PathLocation::Interior { .. }, Some(cell)) => {
             around.interiors.insert(cell.clone());
         }
-        _ => return Err(PathBuildRefusal::NotRead),
+        (PathLocation::Interior { .. }, None) => return Err(PathBuildRefusal::NotRead),
     }
     let (near, mut destinations, swimming) = reader.navmeshes_to_repair_swimming(&around);
+    let place = match (&build.location, &cell) {
+        (PathLocation::Exterior { world, .. }, _) => exterior_place(
+            world,
+            &near.navmeshes,
+            objects.iter().filter_map(|object| object.world.as_ref()),
+        )
+        .ok_or(PathBuildRefusal::NotRead)?,
+        (PathLocation::Interior { .. }, Some(cell)) => Place::Interior { cell: cell.clone() },
+        (PathLocation::Interior { .. }, None) => return Err(PathBuildRefusal::NotRead),
+    };
     // Places characters go to as the patch leaves them: a hidden bed or door
     // is none, a moved one lies where it now stands.
     destinations.retain(|destination| !hidden_ids.contains(&destination.id));
@@ -291,6 +307,13 @@ pub(crate) fn made_seen(
             && y >= region.min[1] - margin
             && y <= region.max[1] + margin
     };
+    // Where an object stands once the patch has moved it: what decides
+    // whether it stands in the region, not where it stood.
+    let stands_at = |object: &mallet_game_bethesda::area::AreaObject| {
+        moved
+            .get(&object.id)
+            .map_or(object.position, |each| moved_to(object.position, each))
+    };
     let mut standing: Vec<(PlacedObject, ObjectShape)> = Vec::new();
     // What the patch takes away: hidden objects, and moved ones where they
     // stood.
@@ -309,11 +332,11 @@ pub(crate) fn made_seen(
             continue;
         }
         let is_mine = conflict.contains(&object.id);
-        if !is_mine && !reaches(object.position) {
+        if !is_mine && !reaches(stands_at(object)) {
             continue;
         }
-        if !is_mine && standing.len() >= MOST_OBJECTS {
-            capped = true;
+        // Once one was left out the build is refused: nothing more is read.
+        if capped && !is_mine {
             continue;
         }
         let shape = ObjectShape::of(&mut reader, object);
@@ -323,6 +346,12 @@ pub(crate) fn made_seen(
         let Some(found) = placed_object(object, cell.as_ref()) else {
             continue;
         };
+        // Only what is kept counts: what characters walk through and what
+        // has no shape take no place among the objects read.
+        if !is_mine && standing.len() >= MOST_OBJECTS {
+            capped = true;
+            continue;
+        }
         let found = match moved.get(&found.id) {
             Some(each) => after_move(&found, each),
             None => found,
@@ -426,15 +455,67 @@ pub(crate) fn made_seen(
     drop(before);
     drop(world);
     drop(left);
-    let result = &made.built;
-    if result.too_large || result.repair.added() > MOST_LAID {
-        return Err(PathBuildRefusal::TooLarge);
+    match refusal_of(&made.built) {
+        Some(refusal) => Err(refusal),
+        None => Ok(made),
+    }
+}
+
+/// Why a region laid anew cannot be used, if it cannot: the one rule for
+/// the refusal a build gets and for which of two ways to lay it is kept.
+fn refusal_of(built: &navmesh_repair::Built) -> Option<PathBuildRefusal> {
+    if built.too_large || built.repair.added() > MOST_LAID {
+        return Some(PathBuildRefusal::TooLarge);
     }
     // Taking paths out and laying none is no way to lay a region anew.
-    if result.repair.removed() > 0 && result.repair.added() == 0 {
-        return Err(PathBuildRefusal::NothingJoins);
+    if built.repair.removed() > 0 && built.repair.added() == 0 {
+        return Some(PathBuildRefusal::NothingJoins);
     }
-    Ok(made)
+    None
+}
+
+/// Where a point at `position` lies once `each` has moved it.
+fn moved_to(position: [f32; 3], each: &ObjectMove) -> [f32; 3] {
+    // Offsets are whole game units far below 2^24.
+    #[allow(clippy::cast_precision_loss)]
+    let by = each.offset.map(|value| value as f32);
+    [
+        position[0] + by[0],
+        position[1] + by[1],
+        position[2] + by[2],
+    ]
+}
+
+/// The worldspace named `world` as a place: the one whose paths were read
+/// under that name. Where no paths were read there, the worldspace every
+/// object read stands in, if it is one; the objects alone do not tell it
+/// where a city stands on the land, as its objects are read with the land's.
+fn exterior_place<'a>(
+    world: &str,
+    navmeshes: &[mallet_core::facts::navmeshes::NavmeshShape],
+    mut of_objects: impl Iterator<Item = &'a RecordId>,
+) -> Option<Place> {
+    let named = navmeshes.iter().find_map(|shape| {
+        let Place::Exterior { worldspace } = &shape.place else {
+            return None;
+        };
+        match PathLocation::parse(shape.place_name.as_deref()?)? {
+            PathLocation::Exterior { world: name, .. } if name.eq_ignore_ascii_case(world) => {
+                Some(worldspace.clone())
+            }
+            _ => None,
+        }
+    });
+    let worldspace = if let Some(found) = named {
+        found
+    } else {
+        let first = of_objects.next()?;
+        if of_objects.any(|other| other != first) {
+            return None;
+        }
+        first.clone()
+    };
+    Some(Place::Exterior { worldspace })
 }
 
 /// How a region laid anew stands, the less the better: whether it cannot be
@@ -448,8 +529,7 @@ const BEST: Standing = (false, 0, 0);
 /// How `made` stands ([`Standing`]).
 fn standing_of(build: &PathBuild, made: &Made) -> Standing {
     use mallet_core::path_build::PathQualityTier;
-    let laid = &made.built;
-    let unusable = laid.too_large || (laid.repair.removed() > 0 && laid.repair.added() == 0);
+    let unusable = refusal_of(&made.built).is_some();
     let check = crate::path_build::describe(build, made);
     let rating = match check.quality.map(|quality| quality.tier) {
         Some(PathQualityTier::Good) => 0,
@@ -462,6 +542,138 @@ fn standing_of(build: &PathBuild, made: &Made) -> Standing {
         check.lost.len(),
         rating,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use mallet_analysis::navmesh_repair::{Built, PathsRepair, RepairedNavmesh};
+    use mallet_core::facts::navmeshes::NavmeshShape;
+
+    use super::*;
+
+    fn mesh(local_id: u32, world: u32, name: Option<&str>) -> NavmeshShape {
+        NavmeshShape {
+            id: RecordId::new("skyrim.esm", local_id),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: Place::Exterior {
+                worldspace: RecordId::new("skyrim.esm", world),
+            },
+            place_name: name.map(ToOwned::to_owned),
+            vertices: Vec::new(),
+            triangles: Vec::new(),
+            edges: Vec::new(),
+            doors: Vec::new(),
+        }
+    }
+
+    fn world(local_id: u32) -> Place {
+        Place::Exterior {
+            worldspace: RecordId::new("skyrim.esm", local_id),
+        }
+    }
+
+    #[test]
+    fn the_worldspace_is_the_one_the_paths_were_read_under() {
+        let (land, city) = (
+            RecordId::new("skyrim.esm", 0x3C),
+            RecordId::new("skyrim.esm", 0x77),
+        );
+        let paths = [
+            mesh(0x10, 0x77, Some("Town 3,4")),
+            mesh(0x11, 0x3C, Some("Wilds 3,4")),
+        ];
+        // A city's object read first does not make the place the city.
+        assert_eq!(
+            exterior_place("wilds", &paths, [&city, &land].into_iter()),
+            Some(world(0x3C))
+        );
+        // An empty stretch with paths: no object is needed.
+        assert_eq!(
+            exterior_place("Wilds", &paths, std::iter::empty()),
+            Some(world(0x3C))
+        );
+    }
+
+    #[test]
+    fn without_paths_the_objects_tell_the_worldspace_only_where_they_agree() {
+        let (land, city) = (
+            RecordId::new("skyrim.esm", 0x3C),
+            RecordId::new("skyrim.esm", 0x77),
+        );
+        let unnamed = [mesh(0x10, 0x77, None)];
+        assert_eq!(
+            exterior_place("Wilds", &unnamed, [&land, &land].into_iter()),
+            Some(world(0x3C))
+        );
+        // Two worldspaces among the objects and no paths: not known.
+        assert_eq!(
+            exterior_place("Wilds", &unnamed, [&city, &land].into_iter()),
+            None
+        );
+        assert_eq!(exterior_place("Wilds", &[], std::iter::empty()), None);
+    }
+
+    #[test]
+    fn a_moved_object_stands_where_the_move_puts_it() {
+        let each = ObjectMove {
+            object: ObjectRef {
+                plugin: "Mod.esp".to_owned(),
+                local_id: 0x800,
+            },
+            cell: None,
+            from: [0, 0, 0],
+            offset: [3000, -200, 16],
+            turn: 0,
+            teleport: None,
+            restore: None,
+        };
+        assert_eq!(moved_to([100.0, 50.0, 0.0], &each), [3100.0, -150.0, 16.0]);
+    }
+
+    fn built(removed: u32, added: u32) -> Built {
+        Built {
+            repair: PathsRepair {
+                navmeshes: vec![RepairedNavmesh {
+                    navmesh: 0,
+                    after: mesh(0x10, 0x3C, None),
+                    removed: (0..removed).collect(),
+                    added: (0..added).collect(),
+                    water: BTreeSet::new(),
+                    moved: BTreeSet::new(),
+                    blocked: BTreeSet::new(),
+                }],
+                ..PathsRepair::default()
+            },
+            ..Built::default()
+        }
+    }
+
+    #[test]
+    fn one_rule_says_which_region_laid_anew_cannot_be_used() {
+        assert_eq!(refusal_of(&built(4, 6)), None);
+        assert_eq!(refusal_of(&Built::default()), None);
+        // Paths taken out and none laid.
+        assert_eq!(
+            refusal_of(&built(4, 0)),
+            Some(PathBuildRefusal::NothingJoins)
+        );
+        // More than is laid at once: the rule the choice between the two
+        // ways to lay a region uses as well.
+        let most = u32::try_from(MOST_LAID).unwrap();
+        assert_eq!(refusal_of(&built(4, most)), None);
+        assert_eq!(
+            refusal_of(&built(4, most + 1)),
+            Some(PathBuildRefusal::TooLarge)
+        );
+        let too_large = Built {
+            too_large: true,
+            ..built(4, 6)
+        };
+        assert_eq!(refusal_of(&too_large), Some(PathBuildRefusal::TooLarge));
+    }
 }
 
 #[cfg(test)]

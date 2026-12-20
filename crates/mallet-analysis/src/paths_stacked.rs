@@ -376,43 +376,84 @@ fn square(x: f64, y: f64) -> (i64, i64) {
     (at(x), at(y))
 }
 
-/// The triangles of a mesh by the squares their boxes touch.
-fn sorted(laid: &Laid<'_>) -> HashMap<(i64, i64), Vec<usize>> {
-    let mut squares: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-    for (index, corners) in laid.corners.iter().enumerate() {
-        let Some(corners) = corners else { continue };
-        for at in squares_of(corners) {
-            squares.entry(at).or_default().push(index);
-        }
-    }
-    squares
+/// How many squares a triangle may span each way and still be sorted into
+/// them; a wider one is compared with every triangle instead, so that no
+/// triangle is ever left out of the search.
+const MOST_SQUARES_WIDE: i64 = 64;
+
+/// The triangles of a mesh, to find those near another triangle.
+#[derive(Default)]
+struct Sorted {
+    /// The triangles by the squares their boxes touch.
+    squares: HashMap<(i64, i64), Vec<usize>>,
+    /// The triangles too wide for squares: near everything.
+    wide: Vec<usize>,
+    /// How many triangles the mesh has.
+    count: usize,
 }
 
-/// The squares the box of a triangle touches seen from above; none for a
-/// triangle out of all measure.
-fn squares_of(corners: &[Point; 3]) -> Vec<(i64, i64)> {
+/// The triangles of a mesh by the squares their boxes touch.
+fn sorted(laid: &Laid<'_>) -> Sorted {
+    let mut sorted = Sorted {
+        count: laid.corners.len(),
+        ..Sorted::default()
+    };
+    for (index, corners) in laid.corners.iter().enumerate() {
+        let Some(corners) = corners else { continue };
+        match squares_of(corners) {
+            Squares::Some(squares) => {
+                for at in squares {
+                    sorted.squares.entry(at).or_default().push(index);
+                }
+            }
+            Squares::Wide => sorted.wide.push(index),
+            Squares::None => {}
+        }
+    }
+    sorted
+}
+
+/// The squares the box of a triangle touches seen from above.
+enum Squares {
+    /// A triangle with a corner that is no number: it lies nowhere.
+    None,
+    /// The squares.
+    Some(Vec<(i64, i64)>),
+    /// More than [`MOST_SQUARES_WIDE`] each way: too many to list.
+    Wide,
+}
+
+/// The squares the box of a triangle touches seen from above.
+fn squares_of(corners: &[Point; 3]) -> Squares {
     if corners.iter().flatten().any(|value| !value.is_finite()) {
-        return Vec::new();
+        return Squares::None;
     }
     let (low, high) = flat_box(corners);
     let (from, to) = (square(low[0], low[1]), square(high[0], high[1]));
-    if to.0 - from.0 > 64 || to.1 - from.1 > 64 {
-        return Vec::new();
+    if to.0 - from.0 > MOST_SQUARES_WIDE || to.1 - from.1 > MOST_SQUARES_WIDE {
+        return Squares::Wide;
     }
-    (from.0..=to.0)
-        .flat_map(|x| (from.1..=to.1).map(move |y| (x, y)))
-        .collect()
+    Squares::Some(
+        (from.0..=to.0)
+            .flat_map(|x| (from.1..=to.1).map(move |y| (x, y)))
+            .collect(),
+    )
 }
 
-/// The triangles of `squares` whose boxes share a square with `corners`,
-/// each once.
-fn near(squares: &HashMap<(i64, i64), Vec<usize>>, corners: &[Point; 3]) -> BTreeSet<usize> {
-    squares_of(corners)
-        .into_iter()
-        .filter_map(|at| squares.get(&at))
-        .flatten()
-        .copied()
-        .collect()
+/// The triangles of `sorted` whose boxes share a square with `corners`,
+/// each once: the wide ones always, and all of them for a wide triangle.
+fn near(sorted: &Sorted, corners: &[Point; 3]) -> BTreeSet<usize> {
+    match squares_of(corners) {
+        Squares::None => BTreeSet::new(),
+        Squares::Wide => (0..sorted.count).collect(),
+        Squares::Some(squares) => squares
+            .into_iter()
+            .filter_map(|at| sorted.squares.get(&at))
+            .flatten()
+            .chain(&sorted.wide)
+            .copied()
+            .collect(),
+    }
 }
 
 /// Whether the triangle `triangle` of `shape` links to the triangle

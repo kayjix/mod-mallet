@@ -301,6 +301,11 @@
           "format": "uint32",
           "minimum": 0
         },
+        "reachChecked": {
+          "description": "Whether the places characters walk to could be compared at all.\nWhere not (the plugin could not be read back with the setup, or no\nmod's version of the mesh was found to compare with), the three\nfields above say nothing, and the repair is not proven.",
+          "type": "boolean",
+          "default": true
+        },
         "restored": {
           "description": "The lost places characters reach with the plugin of paths.",
           "type": "array",

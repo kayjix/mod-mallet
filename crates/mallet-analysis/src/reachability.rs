@@ -348,8 +348,9 @@ pub fn spots_reached<'a>(
 
 /// Whether characters reach each of `spots` when only the largest connected
 /// part of the paths, by triangles, counts as the way into the world: a spot
-/// is reached where it stands within [`SNAP`] of a triangle of that part. A
-/// door on a small net of its own is cut off here, though its triangle leads
+/// is reached where it stands within [`SNAP`] of a triangle of that part,
+/// whether or not a triangle of another part lies nearer. A door on a small
+/// net of its own is cut off here, though its triangle leads
 /// on. For comparing sets of paths (the generator's benchmark), where the
 /// largest part is the open ground and no other part may pass for it.
 pub fn reach_spots_in_main_net(
@@ -362,10 +363,13 @@ pub fn reach_spots_in_main_net(
     spots
         .iter()
         .map(|&at| {
-            let state = match graph.snap_anywhere(at) {
-                Some((node, _)) if main.get(node).copied().unwrap_or(false) => SpotState::Reached,
-                Some(_) => SpotState::CutOff,
-                None => SpotState::OffPaths,
+            let in_main = |node: usize| main.get(node).copied().unwrap_or(false);
+            let state = if graph.snap_where(at, in_main).is_some() {
+                SpotState::Reached
+            } else if graph.snap_anywhere(at).is_some() {
+                SpotState::CutOff
+            } else {
+                SpotState::OffPaths
             };
             SpotReach {
                 state,
@@ -804,12 +808,19 @@ impl<'a> Graph<'a> {
     /// The triangle nearest to `at` on which characters can stand, in any
     /// place, within [`SNAP`], with how far it is.
     fn snap_anywhere(&self, at: [f64; 3]) -> Option<(usize, f64)> {
+        self.snap_where(at, |_| true)
+    }
+
+    /// As [`Graph::snap_anywhere`], among the triangles `counts` holds for
+    /// only.
+    fn snap_where(&self, at: [f64; 3], counts: impl Fn(usize) -> bool) -> Option<(usize, f64)> {
         self.nodes
             .iter()
             .enumerate()
             .filter(|(node, _)| {
-                self.ways.get(*node).is_some_and(|ways| !ways.is_empty())
-                    || self.exits.get(*node).copied().unwrap_or(false)
+                counts(*node)
+                    && (self.ways.get(*node).is_some_and(|ways| !ways.is_empty())
+                        || self.exits.get(*node).copied().unwrap_or(false))
             })
             .filter_map(|(node, (_, _, corners))| {
                 if far_beside(corners, at) {
@@ -1621,6 +1632,19 @@ mod tests {
             states,
             vec![SpotState::CutOff, SpotState::Reached, SpotState::OffPaths]
         );
+    }
+
+    #[test]
+    fn a_spot_near_a_side_net_counts_where_the_main_net_is_within_reach_too() {
+        // In the gap the hidden bridge left: 100 units from the bank (a net
+        // of its own, and the nearest), 200 from the jetty (the main net).
+        let paths = cut(&[jetty()], &[hidden(0, &[1])]);
+        let at = |x: i32| [f64::from(x), f64::from(SIDE / 2), 0.0];
+        let found = reach_spots_in_main_net(&paths, &[], &[at(400), at(320)]);
+        let states: Vec<SpotState> = found.iter().map(|spot| spot.state).collect();
+        // At 320 the jetty is 280 away, farther than a spot snaps: only the
+        // bank is near, and the bank is cut off.
+        assert_eq!(states, vec![SpotState::Reached, SpotState::CutOff]);
     }
 
     #[test]

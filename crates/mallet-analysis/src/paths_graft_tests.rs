@@ -977,3 +977,34 @@ fn ground_a_beam_overhead_and_a_wall_beside_do_not_cross() {
     };
     assert!(!surface_of(&object, &ramp).crosses(triangle));
 }
+
+#[test]
+fn a_very_wide_triangle_is_asked_every_time() {
+    // 40,000 units across: more squares than a triangle is sorted into.
+    let wide: [Point; 3] = [[0.0, 0.0, 0.0], [40_000.0, 0.0, 0.0], [0.0, 40_000.0, 0.0]];
+    let small: [Point; 3] = [
+        [9_000.0, 9_000.0, 10.0],
+        [9_100.0, 9_000.0, 10.0],
+        [9_000.0, 9_100.0, 10.0],
+    ];
+    let beside: [Point; 3] = [
+        [39_000.0, 39_000.0, 10.0],
+        [39_100.0, 39_000.0, 10.0],
+        [39_000.0, 39_100.0, 10.0],
+    ];
+    let mut buckets = Buckets::default();
+    buckets.add(wide);
+    assert_eq!(buckets.wide(), 1);
+    assert!(buckets.overlaps(&small));
+    assert!(!buckets.overlaps(&beside));
+    assert!(buckets.under([9_050.0, 9_020.0, 10.0], 64.0));
+    assert!(!buckets.under([39_050.0, 39_020.0, 10.0], 64.0));
+
+    // The other way round: small ones sorted, the wide one asking.
+    let mut buckets = Buckets::default();
+    buckets.add(small);
+    assert_eq!(buckets.wide(), 0);
+    assert!(buckets.overlaps(&wide));
+    let far: [Point; 3] = wide.map(|[x, y, z]| [x + 50_000.0, y, z]);
+    assert!(!buckets.overlaps(&far));
+}
