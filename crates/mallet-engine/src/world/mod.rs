@@ -4,11 +4,11 @@
 //! nothing here writes into a game, a mod or a mod manager. The pieces:
 //!
 //! - [`snapshot`]: what one read of the setup holds, cut into cells; shared
-//!   by all workers, never changed after the read.
+//!   by all workers, changed only between two passes, never while workers
+//!   run.
 //! - [`detect`]: the detector a run is given, a pure function of one cell;
 //!   [`audited`] is the one the app uses.
-//! - [`tiles`]: how cells are cut into tiles, and the order tiles are
-//!   repaired in.
+//! - [`tiles`]: how cells are cut into tiles.
 //! - [`pool`]: workers, the core cap, stop and pause.
 //! - [`models`]: model surfaces read once per run and shared.
 //! - [`fingerprint`], [`cache`]: what a result depends on, and the two kinds

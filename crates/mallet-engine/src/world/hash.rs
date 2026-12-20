@@ -139,9 +139,15 @@ mod tests {
         hasher.text("mallet");
         assert_eq!(
             hasher.finish().to_string(),
-            Hasher128::new().text("mallet").finish().to_string()
+            "f9876d87480024ea82f33ee0761d65f8"
         );
         assert_eq!(Hasher128::new().finish().0, OFFSET);
+        // The published FNV-1a 128 value of the byte "a": the algorithm
+        // itself, apart from how texts are framed.
+        assert_eq!(
+            Hasher128::new().bytes(b"a").finish().to_string(),
+            "d228cb696f1a8caf78912b704e4a8964"
+        );
     }
 
     #[test]
