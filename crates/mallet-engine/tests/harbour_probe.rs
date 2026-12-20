@@ -12,11 +12,15 @@
 //! file keeps from an old version (`the_stored_moves`) and with a move made
 //! today (`a_move_made_today`). The settings file is only read; patches are
 //! written into a temporary folder only.
+//! The things of the real setup that are probed (the plugin that holds the
+//! boat, its form numbers and where it stood) are not kept in the
+//! repository: they are read from the environment (see [`Reference`]).
 //! Run with
 //! `cargo test -p mallet-engine --release --test harbour_probe -- --ignored --nocapture`.
 
 #![allow(
     clippy::unwrap_used,
+    clippy::panic,
     clippy::indexing_slicing,
     clippy::print_stdout,
     clippy::too_many_lines,
@@ -36,6 +40,59 @@ use mallet_core::paths_world::{WorldChoice, WorldStep};
 use mallet_core::walkway_repair::PathRepairs;
 use mallet_formats_bethesda::navmesh_write::{NONE, NavmeshData};
 use mallet_formats_bethesda::plugin;
+
+/// The real things the probes look at, given by the person who runs them:
+/// `MALLET_PROBE_PLUGIN` (the file name of the plugin that holds the boat),
+/// `MALLET_PROBE_BOAT_IDS` (its parts as `first-last`, form numbers without
+/// the load order byte), `MALLET_PROBE_DECK_ID` (one more thing on it),
+/// `MALLET_PROBE_BOAT_AT` and `MALLET_PROBE_DECK_AT` (where they stood, as
+/// `x,y,z`). Nothing of this is kept in the repository.
+struct Reference {
+    plugin: String,
+    boat: std::ops::RangeInclusive<u32>,
+    deck: u32,
+    boat_at: [i32; 3],
+    deck_at: [i32; 3],
+}
+
+impl Reference {
+    fn read() -> Self {
+        let get = |name: &str| {
+            let value = std::env::var(name).unwrap_or_default();
+            assert!(!value.is_empty(), "set {name} to run this probe");
+            value
+        };
+        let number = |text: &str| {
+            text.trim()
+                .parse::<i64>()
+                .unwrap_or_else(|_| panic!("{text:?} is not a number"))
+        };
+        let point = |name: &str| {
+            let text = get(name);
+            let values: Vec<i32> = text.split(',').map(|v| number(v) as i32).collect();
+            let [x, y, z] = values[..] else {
+                panic!("{name} must read x,y,z, not {text:?}");
+            };
+            [x, y, z]
+        };
+        let ids = get("MALLET_PROBE_BOAT_IDS");
+        let (first, last) = ids
+            .split_once('-')
+            .unwrap_or_else(|| panic!("MALLET_PROBE_BOAT_IDS must read first-last, not {ids:?}"));
+        Self {
+            plugin: get("MALLET_PROBE_PLUGIN"),
+            boat: number(first) as u32..=number(last) as u32,
+            deck: number(&get("MALLET_PROBE_DECK_ID")) as u32,
+            boat_at: point("MALLET_PROBE_BOAT_AT"),
+            deck_at: point("MALLET_PROBE_DECK_AT"),
+        }
+    }
+
+    /// Where the boat stood, on the ground plane.
+    fn stood(&self) -> [f32; 2] {
+        [self.boat_at[0] as f32, self.boat_at[1] as f32]
+    }
+}
 
 fn harbour() -> PathLocation {
     PathLocation::Exterior {
@@ -245,7 +302,7 @@ fn the_harbour() {
     }
 }
 
-/// The Midwood Isle longboat the user moved at the harbour (nine `move:`
+/// The boat the user moved at the harbour (nine `move:`
 /// choices of the active patch, by 975 east and 420 north) and what stands
 /// around it: which plugin's version of each part the game uses, where it
 /// reads now, and the places, characters and markers near where it stood and
@@ -260,12 +317,13 @@ fn the_moved_longboat() {
         game_dir: Some(game_dir),
         ..mallet_engine::ScanOptions::default()
     };
-    let stood = [-64436.0_f32, 92844.0];
+    let reference = Reference::read();
+    let stood = reference.stood();
     let stands = [stood[0] + 975.0, stood[1] + 420.0];
     let area = mallet_engine::area_objects(&options, "Tamriel", stood, 4096.0).unwrap();
     let moved = |plugin: &str, local_id: u32| {
-        plugin.eq_ignore_ascii_case("midwood isle.esp")
-            && ((1_713_811..=1_713_818).contains(&local_id) || local_id == 2_323_342)
+        plugin.eq_ignore_ascii_case(&reference.plugin)
+            && (reference.boat.contains(&local_id) || local_id == reference.deck)
     };
     let near = |at: [f32; 3]| {
         let from = |point: [f32; 2]| (at[0] - point[0]).hypot(at[1] - point[1]);
@@ -525,10 +583,10 @@ fn the_cells_beside() {
 
 /// The nine moves the active patch holds at the harbour (the longboat's
 /// eight parts and a piece of the dock, 975 east and 420 north).
-fn harbour_moves() -> Vec<mallet_core::moves::ObjectMove> {
+fn harbour_moves(reference: &Reference) -> Vec<mallet_core::moves::ObjectMove> {
     let moved = |local_id: u32, from: [i32; 3]| mallet_core::moves::ObjectMove {
         object: mallet_core::ObjectRef {
-            plugin: "midwood isle.esp".to_owned(),
+            plugin: reference.plugin.clone(),
             local_id,
         },
         cell: None,
@@ -538,10 +596,12 @@ fn harbour_moves() -> Vec<mallet_core::moves::ObjectMove> {
         teleport: None,
         restore: None,
     };
-    let mut moves: Vec<_> = (1_713_811..=1_713_818)
-        .map(|id| moved(id, [-64_436, 92_844, -14_109]))
+    let mut moves: Vec<_> = reference
+        .boat
+        .clone()
+        .map(|id| moved(id, reference.boat_at))
         .collect();
-    moves.push(moved(2_323_342, [-64_623, 93_403, -13_888]));
+    moves.push(moved(reference.deck, reference.deck_at));
     moves
 }
 
@@ -557,7 +617,8 @@ fn the_left_behind() {
         game_dir: Some(game_dir),
         ..mallet_engine::ScanOptions::default()
     };
-    let moves = harbour_moves();
+    let reference = Reference::read();
+    let moves = harbour_moves(&reference);
     let at = std::time::Instant::now();
     let along = mallet_engine::carried_moves(&options, "Tamriel", &moves);
     println!(
@@ -572,7 +633,7 @@ fn the_left_behind() {
             each.object.plugin, each.object.local_id, each.from, each.offset, each.turn
         );
     }
-    let centre = [-64_436.0_f32, 92_844.0];
+    let centre = reference.stood();
     let count = |routes: &mallet_core::routes::AreaRoutes| {
         let of = |state| {
             routes
@@ -628,7 +689,12 @@ fn the_left_behind() {
         plugin: String::new(),
         objects: Vec::new(),
         relay: Some(mallet_core::path_build::PathRelay {
-            within: Some([-65_241, 92_175, -63_435, 93_678]),
+            within: Some([
+                reference.boat_at[0] - 805,
+                reference.boat_at[1] - 669,
+                reference.boat_at[0] + 1_001,
+                reference.boat_at[1] + 834,
+            ]),
             ..mallet_core::path_build::PathRelay::default()
         }),
     };
@@ -853,9 +919,12 @@ fn a_move_made_today() {
         game_dir: Some(game_dir),
         ..mallet_engine::ScanOptions::default()
     };
-    let boat: Vec<mallet_core::ObjectRef> = (1_713_811..=1_713_818)
+    let reference = Reference::read();
+    let boat: Vec<mallet_core::ObjectRef> = reference
+        .boat
+        .clone()
         .map(|local_id| mallet_core::ObjectRef {
-            plugin: "midwood isle.esp".to_owned(),
+            plugin: reference.plugin.clone(),
             local_id,
         })
         .collect();
@@ -864,7 +933,7 @@ fn a_move_made_today() {
         .map(|object| mallet_core::moves::ObjectMove {
             object: object.clone(),
             cell: None,
-            from: [-64_436, 92_844, -14_109],
+            from: reference.boat_at,
             offset: [-300, -650, 0],
             turn: 20,
             teleport: None,
@@ -882,7 +951,7 @@ fn a_move_made_today() {
             each.object.plugin, each.object.local_id, each.from, each.offset, each.turn
         );
     }
-    let centre = [-64_436.0_f32, 92_844.0];
+    let centre = reference.stood();
     let count = |routes: &mallet_core::routes::AreaRoutes| {
         let of = |state| {
             routes

@@ -2290,6 +2290,7 @@ dependencies = [
 name = "mallet-unpack"
 version = "0.20.0"
 dependencies = [
+ "proptest",
  "tempfile",
  "thiserror 2.0.21",
 ]

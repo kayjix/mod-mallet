@@ -229,6 +229,35 @@ fn a_choice_made_for_one_side_is_refused_when_the_other_side_changed() {
     mallet_engine::forget_setup_reads();
     let changed = mallet_engine::world_check(&other, &cell(5), &[]).unwrap();
     assert_ne!(changed.fingerprint, choice.fingerprint);
+    let patch = mallet_core::Patch {
+        name: "Stale Test".to_owned(),
+        repairs: Some(PathRepairs {
+            world: vec![choice],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager_for =
+        |dir: &std::path::Path, setup: &mallet_engine::ScanOptions| mallet_engine::ManagerOptions {
+            link_dir: Some(dir.join("link")),
+            setup: Some(setup.clone()),
+            ..mallet_engine::ManagerOptions::default()
+        };
+    // Control: against the world it was made for, the same choice repairs.
+    mallet_engine::forget_setup_reads();
+    let control = mallet_engine::create_patch(&patch, &manager_for(root.path(), &options))
+        .expect("the choice is written against its own world");
+    assert!(control.repaired > 0, "{control:?}");
+    // Written against the changed world, the old choice is refused: nothing
+    // is repaired with it, and no repair is proved.
+    mallet_engine::forget_setup_reads();
+    match mallet_engine::create_patch(&patch, &manager_for(other_root.path(), &other)) {
+        Err(_) => {}
+        Ok(created) => {
+            assert_eq!(created.repaired, 0, "{created:?}");
+            assert!(created.repair_proofs.is_empty(), "{created:?}");
+        }
+    }
 }
 
 #[test]

@@ -308,6 +308,13 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
     if !check {
         write_all(root, &files)?;
     }
+    if check && !tools::node_modules_installed(root) {
+        // A check that skips the TypeScript types would pass although they
+        // may be stale.
+        bail!(
+            "Node dependencies are not installed: run `npm ci` so that the TypeScript types can be checked"
+        );
+    }
     if tools::node_modules_installed(root) && root.join("apps/desktop").is_dir() {
         for (schema, types) in DESKTOP_CONTRACTS {
             files.push(Generated {

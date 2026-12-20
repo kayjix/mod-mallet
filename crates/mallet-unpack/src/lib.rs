@@ -336,4 +336,16 @@ Path = Data\\Größe.esp\r
             Err(UnpackError::Start { .. })
         ));
     }
+
+    proptest::proptest! {
+        #[test]
+        fn listing_and_suffix_search_never_panic(
+            output in ".*",
+            paths in proptest::collection::vec(".*", 0..8),
+            suffix in ".*",
+        ) {
+            let _ = parse_listing(&output);
+            let _ = find_by_suffix(&paths, &suffix);
+        }
+    }
 }

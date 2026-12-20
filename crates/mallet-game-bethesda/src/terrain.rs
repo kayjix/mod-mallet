@@ -878,12 +878,10 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_contribution_text_never_panics(text in ".{0,300}") {
+        fn contribution_text_never_panics(text in "(.|\t|\n){0,300}") {
             let _ = Contribution::from_text(&text);
         }
-    }
 
-    proptest! {
         #[test]
         fn never_panics_on_arbitrary_fields(
             vhgt in proptest::collection::vec(any::<u8>(), 0..1200),
