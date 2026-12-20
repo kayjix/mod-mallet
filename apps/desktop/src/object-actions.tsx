@@ -7,6 +7,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { ActionPlaceInfo } from "./action-places";
+import { ANCHORS_FAILED, readAnchorsAnswer } from "./anchor-lookup";
 import type { Api } from "./api";
 import { objectKey, type PartTools } from "./area-layer";
 import { CharacterInfo } from "./character-info";
@@ -37,22 +38,34 @@ const GAME_PLUGIN =
 /** Whether an object belongs to the game itself rather than to a mod. */
 export const isGameObject = (object: { id: ObjectRef }) => GAME_PLUGIN.test(object.id.plugin);
 
-/** What is known of each object's ties, asked once per place and object. */
-const asked = new Map<string, Promise<ObjectAnchors | null>>();
+/** What is known of an object's ties: its own answer, or that the ties are not known and which plugins could not be read. */
+export interface AnchorsLook {
+  /** The object's ties; null where they are not known. */
+  anchors: ObjectAnchors | null;
+  /** The plugins that could not be read, when that is why the ties are not known. */
+  plugins: string[];
+}
 
-function anchorsOf(api: Api, place: string, object: ObjectRef): Promise<ObjectAnchors | null> {
+/** What is known of each object's ties, asked once per place and object. */
+const asked = new Map<string, Promise<AnchorsLook>>();
+
+function anchorsOf(api: Api, place: string, object: ObjectRef): Promise<AnchorsLook> {
   const key = `${place}|${object.plugin.toLowerCase()}|${object.localId}`;
   let found = asked.get(key);
   if (found === undefined) {
-    const asking: Promise<ObjectAnchors | null> = api
-      .objectAnchors(place, [object])
-      .then((all) => all?.[0] ?? null)
-      .catch(() => null);
+    const asking: Promise<AnchorsLook> = api
+      .objectAnchorsAnswer(place, [object])
+      .then(readAnchorsAnswer)
+      .catch(() => ANCHORS_FAILED)
+      .then((read) => ({
+        anchors: read.anchors === null ? null : (read.anchors[0] ?? null),
+        plugins: read.plugins,
+      }));
     found = asking;
     asked.set(key, asking);
     // Where the game could not be asked, it is asked again next time.
     void asking.then((answer) => {
-      if (answer === null && asked.get(key) === asking) {
+      if (answer.anchors === null && asked.get(key) === asking) {
         asked.delete(key);
       }
     });
@@ -60,16 +73,27 @@ function anchorsOf(api: Api, place: string, object: ObjectRef): Promise<ObjectAn
   return found;
 }
 
-/**
- * Why the game may rely on an object: `undefined` while asking, `null`
- * where it cannot be told.
- */
+/** Why the game may rely on an object: `undefined` while asking, `null` where it cannot be told. */
 export function useAnchors(
   place: string | null,
   object: ObjectRef,
 ): ObjectAnchors | null | undefined {
+  const look = useAnchorsLook(place, object);
+  return look === undefined ? undefined : (look?.anchors ?? null);
+}
+
+/**
+ * Why the game may rely on an object, with why not where it cannot be told:
+ * `undefined` while asking, `null`
+ * with no place to ask about; otherwise the answer, whose `anchors` is
+ * null where it cannot be told (with the plugins that could not be read).
+ */
+export function useAnchorsLook(
+  place: string | null,
+  object: ObjectRef,
+): AnchorsLook | null | undefined {
   const { api } = useSession();
-  const [found, setFound] = useState<ObjectAnchors | null | undefined>(undefined);
+  const [found, setFound] = useState<AnchorsLook | null | undefined>(undefined);
   const { plugin, localId } = object;
   useEffect(() => {
     if (place === null) {

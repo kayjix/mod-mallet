@@ -60,3 +60,12 @@ test("a mesh whose arrays disagree does not fit", () => {
   assert.equal(meshFits(p, n, uv, new Uint32Array([0, 1])), false);
   assert.equal(meshFits(new Float32Array(4), new Float32Array(4), uv, new Uint32Array(0)), false);
 });
+
+test("a shape's indices fit only when whole triangles stay over its own corners", async () => {
+  const { meshIndicesFit } = await import("../src/mesh-pool.ts");
+  const corners = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  assert.equal(meshIndicesFit(corners, new Uint32Array([0, 1, 2])), true);
+  assert.equal(meshIndicesFit(corners, new Uint32Array([0, 1, 3])), false);
+  assert.equal(meshIndicesFit(corners, new Uint32Array([0, 1])), false);
+  assert.equal(meshIndicesFit(new Float32Array([0, 0, 0, 1]), new Uint32Array([0, 0, 0])), false);
+});

@@ -26,6 +26,8 @@ export interface RestoreTexts {
   inside: (count: number, names: string) => string;
   add: string;
   checking: string;
+  /** Where the models of the game's versions could not be read for the check. */
+  unavailable: string;
   checked: string;
   /** Paths are told about, not repaired. */
   pathsTold: string;
@@ -64,6 +66,7 @@ const en: RestoreTexts = {
     `${count === 1 ? "1 object you keep stands" : `${count} objects you keep stand`} inside what comes back: ${names}.`,
   add: "Add",
   checking: "Checking what would float or stand inside…",
+  unavailable: "The check could not read every model of the game's versions, so it cannot say.",
   checked: "Nothing would float, and nothing stands inside what comes back.",
   pathsTold:
     "Characters' paths here stay as they are: where they ran over the mod's version, check them on the page Paths afterwards.",
@@ -103,6 +106,8 @@ const de: RestoreTexts = {
     `${count === 1 ? "1 Objekt, das du behältst, steht" : `${count} Objekte, die du behältst, stehen`} in dem, was zurückkommt: ${names}.`,
   add: "Dazunehmen",
   checking: "Prüfe, was schweben oder darin stehen würde…",
+  unavailable:
+    "Die Prüfung konnte nicht alle Modelle der Spielversionen lesen und kann deshalb nichts sagen.",
   checked: "Nichts würde schweben, und nichts steht in dem, was zurückkommt.",
   pathsTold:
     "Die Wege der Figuren hier bleiben, wie sie sind: Wo sie über die Fassung der Mod liefen, prüf sie danach auf der Seite Wege.",

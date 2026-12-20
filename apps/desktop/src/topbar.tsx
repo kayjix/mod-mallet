@@ -34,7 +34,7 @@ export function usePageLabels(): Record<ViewName, string> {
   const review = useReviewTexts();
   const c = catalogueTexts[lang];
   return {
-    games: journeyTexts[lang].brandHint.replace(/^[^:]*:\s*/, ""),
+    games: journeyTexts[lang].navGames,
     overview: journeyTexts[lang].navOverview,
     review: review.nav,
     collisions: c.navMapCollisions,

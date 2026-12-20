@@ -19,7 +19,7 @@ import type { Destination } from "./generated/walkway-reach";
 import { LookupUnknown } from "./lookup-unknown";
 import { type Move, moveOf, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
-import { useAnchors } from "./object-actions";
+import { useAnchorsLook } from "./object-actions";
 import { CardLine } from "./object-card";
 import { chooseObject, matchKey, revealObjects } from "./patch";
 import "./action-places.css";
@@ -445,7 +445,7 @@ export function ActionPlaceInfo({
   const { lang, patchChoices } = useSession();
   const a = actionPlaceTexts[lang];
   const action = actionPlaceOf(object.id);
-  const anchors = useAnchors(action === null ? null : worldOrCell, object.id);
+  const anchors = useAnchorsLook(action === null ? null : worldOrCell, object.id);
   const move = moveOf(patchChoices, object.id);
   const hiddenKeys = useDecisions().decisions.hiddenKeys;
   const at = action === null ? null : placedWith(action, move).at;
@@ -515,7 +515,8 @@ export function ActionPlaceInfo({
         : state === "off-paths"
           ? "warning"
           : "neutral";
-  const users = anchors == null ? [] : usersOf(anchors, a);
+  const users = anchors?.anchors == null ? [] : usersOf(anchors.anchors, a);
+  const tiesUnknown = anchors != null && anchors.anchors === null;
   const what = action.drawn ? a.seen : action.idleMarker ? a.idleMarker : a.marker;
   return (
     <div className="action-place-info">
@@ -538,6 +539,8 @@ export function ActionPlaceInfo({
       <p className="action-place-head">{a.usersTitle}</p>
       {anchors === undefined ? (
         <p className="aside">{a.asking}</p>
+      ) : tiesUnknown ? (
+        <LookupUnknown what="anchors" lang={lang} plugins={anchors.plugins} />
       ) : (
         <ul className="action-place-users">
           {(users.length > 0 ? users : [a.foundByKind]).map((line) => (

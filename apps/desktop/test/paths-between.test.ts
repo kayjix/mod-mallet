@@ -126,6 +126,10 @@ test("a repair and leaving it are kept and read back", () => {
 test("a value this window did not write is no decision", () => {
   assert.equal(readPathDecision("{broken"), null);
   assert.equal(readPathDecision('{"navmesh":1}'), null);
+  assert.equal(
+    readPathDecision(JSON.stringify({ navmesh: "a", loser: "b", location: null })),
+    null,
+  );
   assert.equal(readPathDecision(null), null);
 });
 

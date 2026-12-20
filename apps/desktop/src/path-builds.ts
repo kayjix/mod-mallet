@@ -5,6 +5,7 @@
 import type { PathBuild } from "./generated/path-build-check";
 import type { UnlaidPaths } from "./generated/rendered-report";
 import type { PathRepairOffer } from "./generated/safe-path-repairs";
+import { isPathLocation } from "./path-location.ts";
 
 /** Choices by key; `null` is a choice made and taken back. */
 type PatchChoices = Record<string, string | null>;
@@ -29,8 +30,14 @@ export function readPathBuild(value: string | null | undefined): PathBuild | nul
     return null;
   }
   try {
-    const parsed = JSON.parse(value) as PathBuild;
-    return typeof parsed.plugin === "string" && Array.isArray(parsed.objects) ? parsed : null;
+    const parsed = JSON.parse(value) as PathBuild | null;
+    return typeof parsed === "object" &&
+      parsed !== null &&
+      typeof parsed.plugin === "string" &&
+      Array.isArray(parsed.objects) &&
+      isPathLocation(parsed.location)
+      ? parsed
+      : null;
   } catch {
     return null;
   }

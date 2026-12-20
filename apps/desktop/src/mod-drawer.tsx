@@ -8,6 +8,7 @@ import { X } from "lucide-react";
 import { use, useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import { duelNames } from "./Duels";
+import { pluginsOfMod } from "./dependencies";
 import type { RenderedReport } from "./generated/rendered-report";
 import { DependencyContext, ModDependencies } from "./ModDependencies";
 import { KINDS_WORST_FIRST } from "./map-step";
@@ -191,7 +192,9 @@ export function ModDrawer({
     () => new Set([wide, still].filter((each) => each !== undefined)),
     [wide, still],
   );
-  const tabs = tabsOf(state, leads, { dependencies: graph !== null });
+  // The tab is offered only for a mod with a plugin in the load order: without one its page would be blank.
+  const hasPlugins = graph !== null && pluginsOfMod(graph, info.mod.id).length > 0;
+  const tabs = tabsOf(state, leads, { dependencies: hasPlugins });
   const [chosen, setChosen] = useState<ModTab | null>(null);
   const shown =
     tabs.some((tab) => tab.id === chosen) && chosen !== null ? chosen : firstTab(tabs, state);

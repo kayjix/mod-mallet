@@ -22,6 +22,8 @@ export interface JourneyTexts {
   startPatch: string;
   /** What the name in the sidebar does. */
   brandHint: string;
+  /** The name of the games page, as the top bar and the sidebar say it. */
+  navGames: string;
   inUse: string;
   notScanned: string;
   /** Under the score of the game in use: it is the one of now. */
@@ -50,6 +52,7 @@ const en: JourneyTexts = {
   startAssets: "Pairs of mods to compare",
   startPatch: "Objects hidden by the patch",
   brandHint: "Start: all games",
+  navGames: "All games",
   inUse: "In use",
   notScanned: "Not scanned yet",
   scoreNow: "as it stands now",
@@ -77,6 +80,7 @@ const de: JourneyTexts = {
   startAssets: "Mod-Paare zu vergleichen",
   startPatch: "Objekte vom Patch ausgeblendet",
   brandHint: "Start: alle Spiele",
+  navGames: "Alle Spiele",
   inUse: "In Arbeit",
   notScanned: "Noch nicht geprüft",
   scoreNow: "Stand jetzt",

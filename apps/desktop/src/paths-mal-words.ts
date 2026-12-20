@@ -35,6 +35,9 @@ export interface PathsMalTexts {
   notHereHint: string;
   /** Where every rung was turned down. */
   noIdeas: string;
+  /** Where reading the place failed. */
+  failed: string;
+  retry: string;
   leave: string;
   /** What stands where Mal has been answered. */
   accepted: string;
@@ -83,6 +86,8 @@ const en: PathsMalTexts = {
   notHere: "Don't ask here again",
   notHereHint: "The place stays in Mallet your world; Mal just stays quiet here.",
   noIdeas: "I am out of ideas for this place.",
+  failed: "I could not look at this place.",
+  retry: "Try again",
   leave: "Leave it",
   accepted: "Repaired",
   silent: "Mal stays away here",
@@ -133,6 +138,8 @@ const de: PathsMalTexts = {
   notHere: "Hier nicht mehr fragen",
   notHereHint: "Der Ort bleibt in Mallet your world; Mal ist hier nur still.",
   noIdeas: "Mir fällt für diesen Ort nichts mehr ein.",
+  failed: "Ich konnte mir diesen Ort nicht ansehen.",
+  retry: "Nochmal versuchen",
   leave: "Lassen",
   accepted: "Repariert",
   silent: "Mal bleibt hier weg",

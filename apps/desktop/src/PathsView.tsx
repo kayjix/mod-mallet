@@ -1321,13 +1321,17 @@ function PathsStage({
     () => (asInGame ? null : lostAsk(location, lost, patchChoices)),
     [asInGame, location, lost, patchChoices],
   );
-  const lostKey = lostAskKey(lostAsked);
   const hiddenNow = decisions.hiddenObjects;
+  // What is asked, hidden objects included: hiding one asks again.
+  const lostKey = `${lostAskKey(lostAsked)}|${JSON.stringify(hiddenNow)}`;
+  // The question is read through a ref: it is compared by `lostKey`, which holds all of it.
+  const lostQuestion = useRef({ asked: lostAsked, hidden: hiddenNow });
+  lostQuestion.current = { asked: lostAsked, hidden: hiddenNow };
   const [lostAfter, setLostAfter] = useState<{ key: string; answer: SpotsReach | null } | null>(
     null,
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: what is asked is compared by `lostKey`.
   useEffect(() => {
+    const { asked: lostAsked, hidden: hiddenNow } = lostQuestion.current;
     if (lostAsked === null) {
       return;
     }

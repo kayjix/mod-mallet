@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useSession } from "./Actions";
+import { actionTexts } from "./action-texts";
 import type { RenderedTool, RenderedToolbox } from "./generated/rendered-toolbox";
 import { InfoTip } from "./info-tip";
+import { useVortexRestart } from "./restart-vortex";
 import { toolboxTexts } from "./toolbox-texts";
 import "./toolbox.css";
 import { Disclosure } from "./ui/disclosure";
@@ -38,6 +40,10 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
   // The extension was just put into Vortex's folder: Vortex loads it only
   // after a restart, so the restart button asks for attention until then.
   const [placed, setPlaced] = useState(false);
+  const restartVortex = useVortexRestart(() => {
+    refresh();
+    linkChanged();
+  });
 
   if (toolbox === null) {
     return <LoadingScreen title={t.scanning} />;
@@ -50,7 +56,7 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
     try {
       setNote(await work());
     } catch (error: unknown) {
-      setFailure(String(error));
+      setFailure(actionTexts[lang].failed(String(error)));
     } finally {
       setBusy(false);
       refresh();
@@ -62,12 +68,7 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
     attempt(async () => {
       setPlaced(false);
       setNote(texts.restartingVortex);
-      await api.restartManager();
-      // Vortex takes a few seconds before its link answers again.
-      setTimeout(() => {
-        refresh();
-        linkChanged();
-      }, 8000);
+      await restartVortex();
       return texts.restartedVortex;
     });
 

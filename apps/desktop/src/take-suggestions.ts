@@ -165,6 +165,8 @@ export interface PlaceToTake {
    * place stays open, since "nothing found" would hide what may be tied.
    */
   unknown?: boolean;
+  /** With `unknown`: the plugins whose ties could not be read whole, when that is why. */
+  unknownPlugins?: string[];
 }
 
 /** Why a place was left for the user. */
@@ -188,6 +190,8 @@ export interface LeftPlace {
   why: LeftWhy;
   /** The parts characters walk on, or the tied ones; empty otherwise. */
   parts: ObjectRef[];
+  /** With `unknown`: the plugins that could not be read, when that is why. */
+  plugins?: string[];
 }
 
 /** A place decided as suggested. */
@@ -275,7 +279,12 @@ export function takeSuggestions(input: {
       continue;
     }
     if (place.unknown === true) {
-      left.push({ key: place.key, why: "unknown", parts: [] });
+      left.push({
+        key: place.key,
+        why: "unknown",
+        parts: [],
+        ...(place.unknownPlugins === undefined ? {} : { plugins: place.unknownPlugins }),
+      });
       continue;
     }
     if (open.some(({ spot }) => spot.doors != null)) {

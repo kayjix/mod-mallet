@@ -78,14 +78,24 @@ export function withAlong(
 
 const NONE: Map<string, Move> = new Map();
 
-/** What the engine answered, by world and moves, so that every view of a place asks once. */
-const answers = new Map<string, Promise<ObjectMove[]>>();
+/**
+ * What the engine answered, by world and moves, so that every view of a
+ * place asks once. A failed call is not kept: the next ask tries again.
+ */
+const answers = new Map<string, Promise<ObjectMove[] | null>>();
 
-function ask(api: Api, world: string, moves: ObjectMove[]): Promise<ObjectMove[]> {
+/** The engine's moves, or null when it could not be asked (unknown, not "nothing goes along"). */
+function ask(api: Api, world: string, moves: ObjectMove[]): Promise<ObjectMove[] | null> {
   const key = `${world}|${JSON.stringify(moves)}`;
   let found = answers.get(key);
   if (found === undefined) {
-    found = api.carriedMoves(world, moves).catch(() => []);
+    const asked: Promise<ObjectMove[] | null> = api.carriedMoves(world, moves).catch(() => {
+      if (answers.get(key) === asked) {
+        answers.delete(key);
+      }
+      return null;
+    });
+    found = asked;
     answers.set(key, found);
     // A few answers are enough: the moves change with every step of the user.
     if (answers.size > 24) {
@@ -142,20 +152,30 @@ export function useCarriedAlong(
   );
   const key = area === null || near.length === 0 ? "" : `${area.world}|${JSON.stringify(near)}`;
   const [found, setFound] = useState<{ key: string; moves: Map<string, Move> } | null>(null);
+  // A failed question is asked again a few times; until it answers nothing is drawn as carried.
+  const [attempt, setAttempt] = useState({ key: "", n: 0 });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the world and the moves are compared by `key`.
   useEffect(() => {
     if (key === "" || area === null) {
       return;
     }
     let current = true;
+    let retry: number | undefined;
+    const tried = attempt.key === key ? attempt.n : 0;
     void ask(api, area.world, near).then((moves) => {
-      if (current) {
+      if (!current) {
+        return;
+      }
+      if (moves !== null) {
         setFound({ key, moves: alongMoves(moves) });
+      } else if (tried < 3) {
+        retry = window.setTimeout(() => setAttempt({ key, n: tried + 1 }), 2000 * (tried + 1));
       }
     });
     return () => {
       current = false;
+      window.clearTimeout(retry);
     };
-  }, [api, key]);
+  }, [api, key, attempt]);
   return key !== "" && found?.key === key ? found.moves : NONE;
 }

@@ -75,7 +75,10 @@ export function MalMark() {
 /** What the checks of this scan read, by place, so that opening a card twice reads once. */
 const checks = new WeakMap<object, Map<string, Promise<WorldCheck | null>>>();
 
-/** The check of a place, read once per `scope` (a report) and place. */
+/**
+ * The check of a place, read once per `scope` (a report) and place. A failed
+ * read rejects and is not kept, so that asking again reads again.
+ */
 export function checkOf(
   api: Api,
   scope: object,
@@ -91,8 +94,14 @@ export function checkOf(
   const key = `${placeKeyOf(location)}|${style}`;
   let found = known.get(key);
   if (found === undefined) {
-    found = api.worldCheck(location, stacks, style).catch(() => null);
-    known.set(key, found);
+    const read = api.worldCheck(location, stacks, style);
+    found = read;
+    known.set(key, read);
+    read.catch(() => {
+      if (known.get(key) === read) {
+        known.delete(key);
+      }
+    });
   }
   return found;
 }
@@ -100,7 +109,7 @@ export function checkOf(
 /** What lies buried in the cells around the places of this scan, read once each. */
 const arounds = new WeakMap<object, Map<string, Promise<WorldCheck[]>>>();
 
-/** The cells around a place with buried paths to cut out, read once per `scope` and place. */
+/** The cells around a place with buried paths to cut out, read once per `scope` and place; a failed read rejects and is not kept. */
 export function aroundOf(api: Api, scope: object, location: PathLocation): Promise<WorldCheck[]> {
   let known = arounds.get(scope);
   if (known === undefined) {
@@ -110,8 +119,14 @@ export function aroundOf(api: Api, scope: object, location: PathLocation): Promi
   const key = placeKeyOf(location);
   let found = known.get(key);
   if (found === undefined) {
-    found = api.worldBuriedAround(location).catch(() => []);
-    known.set(key, found);
+    const read = api.worldBuriedAround(location);
+    found = read;
+    known.set(key, read);
+    read.catch(() => {
+      if (known.get(key) === read) {
+        known.delete(key);
+      }
+    });
   }
   return found;
 }
@@ -155,6 +170,9 @@ export function MalProposal({
   const [around, setAround] = useState<WorldCheck[] | undefined>(undefined);
   const [tried, setTried] = useState(false);
   const [left, setLeft] = useState(false);
+  // Whether reading the place failed (unknown, not "nothing to offer"), and how often it was asked again.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // Looking only while Mal is on. A place Mal stays away from is read only to see
   // whether it changed since, for the quiet line; Mal makes no proposal there.
   const reads = memory.enabled;
@@ -164,24 +182,30 @@ export function MalProposal({
     setAround(undefined);
     setTried(false);
     setLeft(false);
+    setFailed(false);
     if (!reads) {
       return;
     }
     let current = true;
-    void checkOf(api, scope, location, stacks, style).then((found) => {
+    const lost = () => {
+      if (current) {
+        setFailed(true);
+      }
+    };
+    checkOf(api, scope, location, stacks, style).then((found) => {
       if (current) {
         setCheck(found);
       }
-    });
-    void aroundOf(api, scope, location).then((found) => {
+    }, lost);
+    aroundOf(api, scope, location).then((found) => {
       if (current) {
         setAround(found);
       }
-    });
+    }, lost);
     return () => {
       current = false;
     };
-  }, [api, scope, key, reads, style]);
+  }, [api, scope, key, reads, style, attempt]);
 
   // The cells beside the place: those Mal's cut is kept for, and those still to cut.
   const besideKept = useMemo(
@@ -274,6 +298,17 @@ export function MalProposal({
         <MalMark />
         <span className="mal-says">{changed ? `${t.silent} · ${t.changedSince}` : t.silent}</span>
         <UndoButton label={t.undo} onClick={() => setMemory(withoutSilence(memory, key))} />
+      </div>
+    );
+  }
+  if (reads && failed && mayPropose(memory, key) && !left) {
+    return (
+      <div className="mal-proposal" data-state="failed">
+        <MalMark />
+        <span className="mal-says">{t.failed}</span>
+        <button type="button" className="small" onClick={() => setAttempt(attempt + 1)}>
+          {t.retry}
+        </button>
       </div>
     );
   }

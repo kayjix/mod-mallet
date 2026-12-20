@@ -1015,7 +1015,11 @@ export const texts: Record<Lang, Texts> = {
     rankingDone: (decided, hidden, failed) =>
       [
         decided === 1 ? "1 Paar entschieden." : `${decided} Paare entschieden.`,
-        hidden > 0 ? `${hidden} Objekte kommen in den Patch.` : "",
+        hidden === 1
+          ? "1 Objekt kommt in den Patch."
+          : hidden > 1
+            ? `${hidden} Objekte kommen in den Patch.`
+            : "",
         failed === 1
           ? "1 Änderung hat nicht geklappt."
           : failed > 1

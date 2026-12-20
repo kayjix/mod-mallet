@@ -74,3 +74,19 @@ test("the level triangles are those that are level enough to stand on", () => {
   // The two halves of the deck; the beam, wall and sliver are not level.
   assert.equal(own.length >= 2, true);
 });
+
+test("a triangle across the thin side of a flat box marks every cell it crosses", () => {
+  // A box 100 wide and long but only 1 high; one triangle stands upright across its height.
+  const positions = new Float32Array([0, 0, 0, 0, 0.8, 1, 0, 0.8, 0]);
+  const indices = new Uint32Array([0, 1, 2]);
+  const cells = occupancy(
+    [
+      [0, 0, 0],
+      [100, 100, 1],
+    ],
+    [{ positions, indices }],
+  );
+  for (let z = 0; z < 6; z += 1) {
+    assert.equal(cells[(0 * 6 + 0) * 6 + z], 1, `layer ${z}`);
+  }
+});

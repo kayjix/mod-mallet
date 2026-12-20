@@ -238,7 +238,7 @@ test("a mod's broken paths are those its plugin wins in the cells of its places"
  * window's own `takeEverySuggestion` runs against it, not a copy of its rule.
  */
 const quietApi = {
-  objectAnchors: async () => [],
+  objectAnchorsAnswer: async () => ({ anchors: [] }),
   hiddenWalkways: async () => ({ walkways: [] }),
 } as unknown as Api;
 
@@ -265,6 +265,23 @@ test("trimming hides the mod's objects and decides its spots, as Take suggestion
   const decided = Object.entries(done.choices).filter(([key]) => key.startsWith("spot:"));
   assert.equal(decided.length, 2);
   assert.ok(decided.every(([, value]) => value === ROADS));
+});
+
+test("where the ties cannot be read, the places stay open and name the plugins", async () => {
+  const cluster = place([ROADS, CITY], [[1], [10, 11]], { open: 1 });
+  const places = placesOfMod([cluster], "lux", modOf);
+  const unreadableApi = {
+    objectAnchorsAnswer: async () => ({ anchors: null, unknown: { plugins: ["Broken.esp"] } }),
+    hiddenWalkways: async () => ({ walkways: [] }),
+  } as unknown as Api;
+  const done = await takeWay(
+    unreadableApi,
+    { way: "win", report, plugins: [ROADS], places, choices: {}, survey: new Map() },
+    takeEverySuggestion,
+  );
+  assert.equal(done.result.taken.length, 0);
+  const left = done.result.left.find((each) => each.why === "unknown");
+  assert.deepEqual(left?.plugins, ["Broken.esp"]);
 });
 
 test("letting win hides the other side and keeps what was decided by hand", async () => {

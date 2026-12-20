@@ -55,6 +55,9 @@ test("the patch carries every kept build, in the order of their keys", () => {
   // A value that is no build is left out.
   assert.deepEqual(pathBuildsOf({ "pathbuild:broken|place": "nonsense" }), []);
   assert.equal(readPathBuild(null), null);
+  // A build without a real place, or a stored null, is not one.
+  assert.equal(readPathBuild("null"), null);
+  assert.equal(readPathBuild(JSON.stringify({ ...wall, location: null })), null);
 });
 
 test("every refusal is said in both languages", () => {

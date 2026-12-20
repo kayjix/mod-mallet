@@ -33,6 +33,7 @@ import type {
 } from "./generated/path-edit-check";
 import type { ObjectRef } from "./generated/rendered-report";
 import type { PatchChoices } from "./patch";
+import { isPathLocation } from "./path-location.ts";
 
 export type { PathEdge, PathEdit, PathEditCheck, PathEditRefusal, PathTriangle };
 
@@ -71,6 +72,7 @@ export function readPathEdit(value: string | null | undefined): PathEdit | null 
       "id" in parsed &&
       "order" in parsed &&
       "location" in parsed &&
+      isPathLocation(parsed.location) &&
       "tool" in parsed &&
       typeof parsed.id === "string" &&
       typeof parsed.order === "number" &&

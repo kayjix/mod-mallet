@@ -134,10 +134,17 @@ export async function repairAllSafe(
   choices: PatchChoices,
 ): Promise<{ choices: PatchChoices; kept: PathRepairOffer[] }> {
   checkPathsInBackground(api, report);
-  const found =
-    store.report === report && store.pending !== null && store.state.status !== "failed"
-      ? await store.pending
-      : await api.safePathRepairs(brokenOf(report));
+  let found: SafePathRepairs | null = null;
+  if (store.report === report && store.pending !== null && store.state.status !== "failed") {
+    try {
+      found = await store.pending;
+    } catch {
+      found = null;
+    }
+  }
+  if (found === null) {
+    found = await api.safePathRepairs(brokenOf(report));
+  }
   const kept = openOffers(found.offers, choices).filter(tickedInAdvance);
   return { choices: withOffers(choices, kept), kept };
 }

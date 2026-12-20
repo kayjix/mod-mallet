@@ -3,8 +3,10 @@
 // `take-suggestions.ts`; and what the batch did, said the same way on
 // Map collisions and Step by step.
 
+import { useSession } from "./Actions";
 import { useCollisionStepTexts } from "./collision-step-texts";
 import type { RenderedReport } from "./generated/rendered-report";
+import { LookupUnknown } from "./lookup-unknown";
 import { type Cluster, openIn } from "./review-clusters";
 import { MeasuredPlaces } from "./review-progress";
 import type { StageSegment } from "./segments";
@@ -84,6 +86,13 @@ export function TakenNote({
   const c = useCollisionStepTexts();
   const w = useWalkTexts();
   const counts = leftCounts(result);
+  const { lang } = useSession();
+  // Where the ties were unreadable, the plugins that could not be read are named.
+  const unreadable = [
+    ...new Set(
+      result.left.flatMap((place) => (place.why === "unknown" ? (place.plugins ?? []) : [])),
+    ),
+  ];
   const list = (keys: string[]) =>
     keys.map((key) => {
       const label = labelOf(key);
@@ -125,6 +134,7 @@ export function TakenNote({
           {list(walked)}
         </Notice>
       )}
+      {unreadable.length > 0 && <LookupUnknown what="ties" lang={lang} plugins={unreadable} row />}
       {tied.length > 0 && (
         <Notice tone="warning" row className="taken-tied">
           <span>{c.takeTiedTitle(tied.length)}</span>

@@ -56,13 +56,16 @@ export function spotAtObject(
   if (place.type !== "exterior") {
     return null;
   }
-  const [x = 0, y = 0, z = 0] = object.position;
+  const [x, y, z] = object.position;
+  if (![x, y, z].every((value) => typeof value === "number" && Number.isFinite(value))) {
+    return null;
+  }
   return {
     console: consoleCommand(place),
     finding: "",
     location: place,
     objects: object.name,
-    position: [x, y, z],
+    position: [x as number, y as number, z as number],
   };
 }
 
@@ -156,7 +159,7 @@ export interface PlaceFileInput {
   /** The user's patches, for the results of looking in the game. */
   book: PatchBook | null;
   /** The worldspace of a move outside, which does not say where it is; the main one. */
-  mainWorld: string;
+  mainWorld: string | null;
   /** The pinned spots, by key. */
   pins: ReadonlySet<string>;
 }
@@ -203,7 +206,8 @@ export function placeFileOf(input: PlaceFileInput): PlaceFile {
       place.type === "interior"
         ? move.cell !== null && move.cell.toLowerCase() === place.cell.toLowerCase()
         : move.cell === null &&
-          input.mainWorld.toLowerCase() === place.world.toLowerCase() &&
+          (input.mainWorld == null ||
+            input.mainWorld.toLowerCase() === place.world.toLowerCase()) &&
           inCell(place, move.at);
     if (at) {
       moves.push({ object, move });
@@ -215,7 +219,7 @@ export function placeFileOf(input: PlaceFileInput): PlaceFile {
       place.type === "interior"
         ? restore.cell !== null && restore.cell.toLowerCase() === place.cell.toLowerCase()
         : restore.cell === null &&
-          input.mainWorld.toLowerCase() === place.world.toLowerCase() &&
+          input.mainWorld?.toLowerCase() === place.world.toLowerCase() &&
           inCell(place, restore.at);
     if (at) {
       restores.push({ object, restore });

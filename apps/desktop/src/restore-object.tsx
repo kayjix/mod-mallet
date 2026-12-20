@@ -29,6 +29,9 @@ import { RESTORE_LEVELS } from "./wand-chain";
 /** How deep a version brought back must stand in a kept object to name it, in game units (about 35 cm). */
 const OVERLAP = 24;
 
+/** How often the check asks again for models that have not arrived (400 ms apart) before it says it cannot tell. */
+const BOX_TRIES = 25;
+
 /** The version of `object` the game itself has, as a decision takes it back; null where none is known. */
 export function gameRestoreOf(object: AreaObject, cell: string | null): Restore | null {
   const game = object.game;
@@ -136,14 +139,20 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
     const inside = layer.overlapping(boxes, selection, OVERLAP);
     return { floating, inside, waiting };
   }, [open, layer, plan, selection, boxesKnown]);
-  // The models of the game's versions arrive a little later.
+  // A new selection asks again from the start.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new plan resets the count.
   useEffect(() => {
-    if (!check.waiting) {
+    setBoxesKnown(0);
+  }, [plan]);
+  // The models of the game's versions arrive a little later; after a while the check says it cannot tell.
+  const unavailable = check.waiting && boxesKnown >= BOX_TRIES;
+  useEffect(() => {
+    if (!check.waiting || boxesKnown >= BOX_TRIES) {
       return;
     }
     const timer = window.setTimeout(() => setBoxesKnown((count) => count + 1), 400);
     return () => window.clearTimeout(timer);
-  }, [check]);
+  }, [check, boxesKnown]);
 
   // Before and after: the game's version drawn in place of what goes back,
   // the mod's objects that go as ghosts; what is picked stays as it was.
@@ -300,7 +309,7 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
           <p>{s.inside(check.inside.length, names(check.inside))}</p>
         </Notice>
       )}
-      {check.waiting && <p className="aside">{s.checking}</p>}
+      {check.waiting && <p className="aside">{unavailable ? s.unavailable : s.checking}</p>}
       {!check.waiting && check.floating.length === 0 && check.inside.length === 0 && (
         <p className="aside">{s.checked}</p>
       )}

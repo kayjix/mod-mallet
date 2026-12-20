@@ -55,9 +55,10 @@ export function rungId(step: WorldChoice["steps"][number]): string {
 }
 
 /**
- * The rungs of a place, gentlest first: dissolving what lies buried, closing
- * the slits over roads, then each graft of an earlier mod's paths (one rung per mod's version, so that
- * "again" can try another mod's version).
+ * The rungs of a place in the order of `ORDER`: paths laid anew (relay)
+ * first, then dissolving what lies buried, closing the slits over roads,
+ * and each graft of an earlier mod's paths (one rung per mod's version, so
+ * that "again" can try another mod's version).
  */
 export function rungsOf(check: WorldCheck | null): Rung[] {
   const steps = check?.choice?.steps ?? [];
@@ -74,7 +75,8 @@ export function rungsOf(check: WorldCheck | null): Rung[] {
 /**
  * The rungs with what lies buried in the cells beside the place taken in:
  * the rung of buried paths cuts there too, and where the place itself has
- * nothing buried, a rung of its own comes first.
+ * nothing buried, a rung of its own stands where `ORDER` puts it: after the
+ * paths laid anew, before the slits and grafts.
  */
 export function rungsWithAround(rungs: readonly Rung[], around: readonly WorldCheck[]): Rung[] {
   const beside = around.filter((check) =>
@@ -86,16 +88,15 @@ export function rungsWithAround(rungs: readonly Rung[], around: readonly WorldCh
   if (rungs.some((rung) => rung.finding === "buried")) {
     return rungs.map((rung) => (rung.finding === "buried" ? { ...rung, around: beside } : rung));
   }
-  return [
-    {
-      id: rungId({ type: "dissolve" }),
-      finding: "buried",
-      step: { type: "dissolve" },
-      around: beside,
-      elsewhere: true,
-    },
-    ...rungs,
-  ];
+  const own: Rung = {
+    id: rungId({ type: "dissolve" }),
+    finding: "buried",
+    step: { type: "dissolve" },
+    around: beside,
+    elsewhere: true,
+  };
+  const at = rungs.findIndex((rung) => ORDER[rung.finding] > ORDER.buried);
+  return at < 0 ? [...rungs, own] : [...rungs.slice(0, at), own, ...rungs.slice(at)];
 }
 
 /** How many paths the rung of what lies buried cuts out: at the place and in the cells beside it. */
