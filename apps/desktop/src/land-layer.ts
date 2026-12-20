@@ -18,7 +18,8 @@ import type { LodMesh } from "./generated/lod-mesh";
 import { type Mat4, program } from "./gl";
 import { landHeightAt } from "./ground-follow.ts";
 import { type GroundSide, UNDERSIDE_ALPHA } from "./ground-sides";
-import { completeRect } from "./land-cover";
+import type { ViewLayer } from "./incomplete-texts";
+import { type LandCover, landCover } from "./land-cover";
 import { CELL } from "./map-places";
 import type { ViewGap } from "./view-gaps";
 
@@ -298,6 +299,10 @@ export class LandLayer {
   private waters = new Map<string, number>();
   /** The cells (west, south, east, north edges) the ground covers. */
   private rect: [number, number, number, number] | null = null;
+  /** The cells inside `rect` without ground of their own. */
+  private holes: [number, number][] = [];
+  /** Whether a cell is drawn: those outside a cover cut short are not. */
+  private shown: LandCover["drawn"] = () => true;
   private blocks: Promise<Block[]> | null = null;
   private readonly mappings = new Map<string, Mapping | "loading" | "missing">();
   private readonly textures = new Map<string, WebGLTexture | "loading" | "missing">();
@@ -342,6 +347,11 @@ export class LandLayer {
    */
   get covers(): [number, number, number, number] | null {
     return this.rect;
+  }
+
+  /** The cells inside `covers` the ground has none of: the coarser land stays there. */
+  get coverHoles(): readonly [number, number][] {
+    return this.holes;
   }
 
   /**
@@ -435,7 +445,7 @@ export class LandLayer {
         heights.set(`${cell.x}.${cell.y}`, values);
       } else {
         // Not a silent hole: the view says the cell has no ground.
-        this.lack(`land of cell ${cell.x},${cell.y}`);
+        this.lackLayer("ground");
       }
     }
     // A height anywhere in the area, by point of the whole grid.
@@ -453,14 +463,21 @@ export class LandLayer {
     }
     const xs = this.drawn.map((cell) => cell.x);
     const ys = this.drawn.map((cell) => cell.y);
-    // Up close the coarser land is left out only over cells that are all
-    // there; a world drawn whole from its land keeps its whole box.
+    // Up close the coarser land is left out only where the ground is there:
+    // missing cells stay holes it fills. A world drawn whole from its land
+    // keeps its whole box.
+    const cover = this.wholeWorld ? null : landCover(this.drawn);
     this.rect =
       this.drawn.length === 0
         ? null
-        : this.wholeWorld
-          ? [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1]
-          : completeRect(this.drawn);
+        : (cover?.rect ?? [
+            Math.min(...xs),
+            Math.min(...ys),
+            Math.max(...xs) + 1,
+            Math.max(...ys) + 1,
+          ]);
+    this.holes = cover?.holes ?? [];
+    this.shown = cover?.drawn ?? (() => true);
     // The ground textures, the most used first, so that the array holds
     // those that matter most.
     const uses = new Map<string, number>();
@@ -544,7 +561,14 @@ export class LandLayer {
     return { x: cell.x, y: cell.y, vao, buffers, quarters };
   }
 
-  /** Notes that the ground went without `name`, and tells the view once. */
+  /** Notes that a layer of the ground failed; the view's chip counts it once. */
+  private lackLayer(layer: ViewLayer) {
+    if (!this.disposed) {
+      this.gap({ kind: "failed", layer });
+    }
+  }
+
+  /** Notes that the ground went without the file `name`, and tells the view once. */
   private lack(name: string) {
     this.lacking.add(name);
     if (this.lacking.size !== this.told && !this.disposed) {
@@ -575,7 +599,7 @@ export class LandLayer {
     const loading = [...this.slots.values()].filter((slot) => slot === "loading").length;
     if (taken.size + loading >= GROUND_SLOTS) {
       // The array is full: drawn with its quarter's base or without, and said so.
-      this.lack(path);
+      this.lackLayer("groundTextures");
       return null;
     }
     this.slots.set(path, "loading");
@@ -653,7 +677,7 @@ export class LandLayer {
         .catch(() => {
           // Asked again with the next cells, not remembered as "no blocks".
           this.blocks = null;
-          this.lack("ground texture mapping of the level of detail");
+          this.lackLayer("groundTextures");
           return [];
         });
     }
@@ -687,7 +711,7 @@ export class LandLayer {
     } catch {
       // Not final: the next cells ask again.
       this.mappings.delete(name);
-      this.lack(`ground texture of block ${name}`);
+      this.lackLayer("groundTextures");
     }
   }
 
@@ -776,6 +800,9 @@ export class LandLayer {
     const layers = at("u_layers");
     const slotOf = (path: string | null) => (path === null ? -1 : (this.slot(path) ?? -1));
     for (const cell of this.drawn) {
+      if (!this.shown(cell)) {
+        continue;
+      }
       const mapping = this.knownMapping(cell.x, cell.y);
       const texture = mapping === null ? null : this.texture(mapping.texture);
       gl.activeTexture(gl.TEXTURE0);
@@ -824,6 +851,8 @@ export class LandLayer {
     }
     this.drawn = [];
     this.rect = null;
+    this.holes = [];
+    this.shown = () => true;
   }
 
   /** Frees everything; the layer is not used again. */

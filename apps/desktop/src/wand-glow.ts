@@ -82,3 +82,21 @@ export function glowGroups<T>(
     objects: side.plugin.toLowerCase() === active ? objectsOf(side.plugin.toLowerCase()) : [],
   }));
 }
+
+/**
+ * The column whose objects glow: the one whose knob was turned last
+ * (`chosen`, its plugin in lower case) while it is still a side of the spot,
+ * else the first side that has objects taken, so that a level left over from
+ * elsewhere never shows a count without an outline. Null when none takes any.
+ */
+export function glowSide(
+  chosen: string | null,
+  sides: readonly { plugin: string }[],
+  countOf: (plugin: string) => number,
+): string | null {
+  const plugins = sides.map((side) => side.plugin.toLowerCase());
+  if (chosen !== null && plugins.includes(chosen)) {
+    return chosen;
+  }
+  return plugins.find((plugin) => countOf(plugin) > 0) ?? null;
+}

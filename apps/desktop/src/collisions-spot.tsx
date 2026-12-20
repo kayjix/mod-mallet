@@ -73,7 +73,7 @@ import { Eye } from "./view-tools";
 import { PathIcon, useWalkedState, useWalkTexts, type WalkQuery } from "./walkways";
 import { useLayerArrivals, useWandLevel, useWandTexts, wandLevelSay } from "./wand";
 import { WAND_TOP } from "./wand-chain";
-import { glowGroups, paintGlowBox } from "./wand-glow";
+import { glowGroups, glowSide, paintGlowBox } from "./wand-glow";
 import { objectsWithWand } from "./wand-objects";
 
 /**
@@ -272,6 +272,12 @@ export function Spot(props: SpotProps & SpotFrameProps) {
     }
     return all;
   }, [nearby, letGo]);
+  // The column that glows: the one turned last, else one that takes something.
+  const glowing = glowSide(
+    wandSide,
+    item.sides,
+    (plugin) => around.get(plugin)?.objects.length ?? 0,
+  );
   const previewObjects = aroundPreview === null ? [] : (around.get(aroundPreview)?.objects ?? []);
   // A turn of the wand's knob makes what it takes glow for a moment.
   const wandBefore = useRef(wandLevel);
@@ -281,7 +287,7 @@ export function Spot(props: SpotProps & SpotFrameProps) {
       return;
     }
     wandBefore.current = wandLevel;
-    const lit = wandSide === null ? [] : (around.get(wandSide)?.objects ?? []);
+    const lit = glowing === null ? [] : (around.get(glowing)?.objects ?? []);
     if (layer !== null && lit.length > 0) {
       layer.pulse(lit);
     }
@@ -294,7 +300,7 @@ export function Spot(props: SpotProps & SpotFrameProps) {
     const byKey = new Map(
       area.objects.map((object) => [objectKey(object.id.plugin, object.id.localId), object]),
     );
-    const groups = glowGroups(item.sides, (plugin) => around.get(plugin)?.objects ?? [], wandSide);
+    const groups = glowGroups(item.sides, (plugin) => around.get(plugin)?.objects ?? [], glowing);
     if (groups.every((group) => group.objects.length === 0)) {
       return undefined;
     }
@@ -314,7 +320,7 @@ export function Spot(props: SpotProps & SpotFrameProps) {
         }
       }
     };
-  }, [layer, area, wandLevel, wandSide, item.sides, around]);
+  }, [layer, area, wandLevel, glowing, item.sides, around]);
   const [first, second] = modSides;
   // The paths characters walk on over the parts a choice here would hide
   // (ADR 0051), asked where the stage reads the place: a city inside its
@@ -582,7 +588,9 @@ export function Spot(props: SpotProps & SpotFrameProps) {
             <Icon of={WandSparkles} size={14} />
             {wandLevel}
             {taken !== null && wandLevel > 0 && (
-              <span className="spot-wand-count">{objects.length}</span>
+              <span className={`spot-wand-count${plugin === glowing ? "" : " quiet"}`}>
+                {objects.length}
+              </span>
             )}
           </span>
           <IconButton

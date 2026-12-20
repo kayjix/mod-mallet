@@ -59,6 +59,7 @@ import { IncompleteChip } from "./incomplete-chip";
 import { incompleteTexts } from "./incomplete-texts";
 import { InfoTip } from "./info-tip";
 import { LoadingMallet } from "./LoadingMallet";
+import { holesBuffer, MAX_HOLES } from "./land-cover";
 import { LandLayer } from "./land-layer";
 import { registerLocator } from "./locate";
 import { edgePointer, framing, LOCATE_MS, paintEdgePointer } from "./locate-frame";
@@ -435,6 +436,20 @@ uniform bool u_base;
 uniform bool u_lod;
 uniform sampler2D u_covered;
 uniform vec4 u_fine;
+uniform vec2 u_holes[32];
+uniform int u_holeCount;
+bool inHole(vec2 p) {
+  vec2 cell = floor(p);
+  for (int i = 0; i < 32; i++) {
+    if (i >= u_holeCount) {
+      break;
+    }
+    if (cell == u_holes[i]) {
+      return true;
+    }
+  }
+  return false;
+}
 // 0: both sides as they are; 1: only the top, seen from above; 2: only the underside, faintly (see ground-sides.ts).
 uniform int u_side;
 out vec4 colour;
@@ -457,7 +472,7 @@ void main() {
     discard;
   }
   // Where the game's own ground is drawn up close (ADR 0041), it shows the land.
-  if (abs(v_kind - 1.0) > 0.5 && v_kind < 2.5 && all(greaterThan(v_xy, u_fine.xy)) && all(lessThan(v_xy, u_fine.zw))) {
+  if (abs(v_kind - 1.0) > 0.5 && v_kind < 2.5 && all(greaterThan(v_xy, u_fine.xy)) && all(lessThan(v_xy, u_fine.zw)) && !inHole(v_xy)) {
     discard;
   }
   vec3 light = normalize(vec3(-0.6, 0.7, 1.1));
@@ -1007,6 +1022,7 @@ export function MapView3D({
     // distance; the land around the camera only up close.
     const fineLand =
       land.current?.whole === true || shownArea !== null ? (land.current?.covers ?? null) : null;
+    const fineHoles = fineLand === null ? [] : (land.current?.coverHoles ?? []);
     if (area.current !== null) {
       const progress = area.current.progress;
       const key = `${progress.done}/${progress.total}`;
@@ -1037,6 +1053,7 @@ export function MapView3D({
       ],
       realObjects,
       fineLand,
+      fineHoles,
     };
     if (layer !== null) {
       layer.draw(lodView);
@@ -1065,6 +1082,8 @@ export function MapView3D({
       gl.bindTexture(gl.TEXTURE_2D, current.covered);
       gl.uniform1i(terrainUniform("u_covered"), 2);
       gl.uniform4f(terrainUniform("u_fine"), ...(fineLand ?? [0, 0, 0, 0]));
+      gl.uniform2fv(terrainUniform("u_holes"), holesBuffer(fineHoles));
+      gl.uniform1i(terrainUniform("u_holeCount"), Math.min(fineHoles.length, MAX_HOLES));
       gl.uniform3fv(terrainUniform("u_low"), css("--map-low"));
       gl.uniform3fv(terrainUniform("u_high"), css("--map-high"));
       gl.uniform3fv(terrainUniform("u_water"), css("--map-water"));
