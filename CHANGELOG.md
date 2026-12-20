@@ -6,6 +6,39 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-20
+
+From the hand test of 0.27.0 at Honningbrew Meadery: a passage is decided
+as a whole, the list follows what is really hidden, every decision has a
+visible undo, the card speaks to people, and Lux Via's bridge under JK's
+towers is a collision. Nothing of what Mod Mallet writes has been tried in
+the game yet.
+
+### Changed
+
+- Keeping one side of a passage brings back every object of the game the
+  other side changed there, always; the tick "Restore the game's objects
+  too" is gone. Original game hides both sides and brings the game's
+  objects back.
+- A spot reads what is hidden in fact: after Both, hiding one side's parts
+  by hand reads as that side going, or as custom.
+- The passage head names its undo ("Undo: Keep JK's Whiterun's Outskirts");
+  where the exact earlier state is not known it says "Reopen this passage".
+- "Back to the game's version" on a card says in one line what comes back
+  and how many objects it touches, with Highlight all; the objects are
+  folded away and each one can be shown in the view.
+- The versions of a mesh and its textures on a card only say which one the
+  game uses and who decided; deciding happens in Asset collisions.
+
+### Fixed
+
+- A game object whose model a mod swapped collides as that mod's part:
+  Lux Via's wooden bridges at Whiterun now collide with JK's towers. Swaps
+  to a look-alike that only graze what the game touched too are left out.
+- The wand of one mod's column no longer lights the other mod's objects.
+- Missing ground in the 3D views is said in the view's foot instead of
+  leaving silent holes; land blocks that failed to load are asked again.
+
 ## [0.27.0] - 2026-12-20
 
 From the hand test of 0.24.0: passages decide every spot again, objects
@@ -1317,7 +1350,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/kayjix/mod-mallet/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/kayjix/mod-mallet/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/kayjix/mod-mallet/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/kayjix/mod-mallet/compare/v0.24.0...v0.25.0
